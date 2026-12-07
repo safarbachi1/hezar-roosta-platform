@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Effectiveness\Models\EffectivenessEvaluation;
 use App\Modules\Projects\Models\Project;
 use App\Modules\Projects\Models\ProjectDiscrepancy;
+use App\Modules\Projects\Models\ProjectReport;
 use App\Modules\Support\Models\Ticket;
 use App\Modules\Villages\Models\Village;
 use App\Support\AbacScope;
@@ -54,8 +55,12 @@ class ReportingController extends Controller
     public function export(Request $request): StreamedResponse|JsonResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'in:projects,villages,effectiveness'],
-            'format' => ['sometimes', 'in:csv,json'],
+            'type' => ['required', 'in:projects,villages,effectiveness,discrepancies,field_reports'],
+            'format' => ['sometimes', 'in:csv,xlsx,json'],
+            'province_id' => ['nullable', 'integer'],
+            'company_id' => ['nullable', 'integer'],
+            'sector' => ['nullable', 'string'],
+            'status' => ['nullable', 'string'],
         ]);
 
         $type = $validated['type'];
@@ -63,14 +68,17 @@ class ReportingController extends Controller
         $scope = AbacScope::forUser($request->user());
 
         $rows = match ($type) {
-            'projects' => $this->exportProjects($scope),
-            'villages' => $this->exportVillages($scope),
-            'effectiveness' => $this->exportEffectiveness($scope),
+            'projects' => $this->exportProjects($scope, $validated),
+            'villages' => $this->exportVillages($scope, $validated),
+            'effectiveness' => $this->exportEffectiveness($scope, $validated),
+            'discrepancies' => $this->exportDiscrepancies($scope, $validated),
+            'field_reports' => $this->exportFieldReports($scope, $validated),
         };
 
         AuditLogger::log('report.exported', $request->user()->id, 'export', $type, [
             'format' => $format,
             'rows_count' => count($rows),
+            'province_id' => $validated['province_id'] ?? null,
         ], $request, 200);
 
         if ($format === 'json') {
@@ -81,11 +89,19 @@ class ReportingController extends Controller
             ]);
         }
 
+        if ($format === 'xlsx') {
+            $filename = "hezar-roosta-{$type}-" . date('Ymd-His') . '.xls';
+            return response()->streamDownload(function () use ($rows, $type) {
+                echo $this->buildExcelXml($rows, $type);
+            }, $filename, [
+                'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            ]);
+        }
+
         $filename = "hezar-roosta-{$type}-" . date('Ymd-His') . '.csv';
 
         return response()->streamDownload(function () use ($rows) {
             $handle = fopen('php://output', 'w');
-            // UTF-8 BOM for clean Persian rendering in Excel
             fwrite($handle, "\xEF\xBB\xBF");
             if (! empty($rows)) {
                 fputcsv($handle, array_keys($rows[0]));
@@ -99,10 +115,49 @@ class ReportingController extends Controller
         ]);
     }
 
-    private function exportProjects(AbacScope $scope): array
+    private function buildExcelXml(array $rows, string $sheetName): string
     {
-        $query = Project::query()->with(['company:id,name', 'village:id,name']);
+        $esc = fn ($v) => htmlspecialchars((string) $v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+        $xml .= "<?mso-application progid=\"Excel.Sheet\"?>\n";
+        $xml .= "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\n";
+        $xml .= "<Worksheet ss:Name=\"" . $esc(mb_substr($sheetName, 0, 28)) . "\" ss:RightToLeft=\"1\"><Table>\n";
+        if (! empty($rows)) {
+            $xml .= '<Row>';
+            foreach (array_keys($rows[0]) as $col) {
+                $xml .= '<Cell><Data ss:Type="String">' . $esc($col) . '</Data></Cell>';
+            }
+            $xml .= "</Row>\n";
+            foreach ($rows as $row) {
+                $xml .= '<Row>';
+                foreach (array_values($row) as $val) {
+                    $type = is_numeric($val) ? 'Number' : 'String';
+                    $xml .= "<Cell><Data ss:Type=\"{$type}\">" . $esc($val ?? '') . '</Data></Cell>';
+                }
+                $xml .= "</Row>\n";
+            }
+        }
+        $xml .= "</Table></Worksheet></Workbook>";
+        return $xml;
+    }
+
+    private function exportProjects(AbacScope $scope, array $filters): array
+    {
+        $query = Project::query()->with(['company:id,name', 'village.province:id,name']);
         $scope->applyProjectScope($query);
+        if (! empty($filters['province_id'])) {
+            $pid = (int) $filters['province_id'];
+            $query->whereHas('village', fn ($q) => $q->where('province_id', $pid));
+        }
+        if (! empty($filters['company_id'])) {
+            $query->where('company_id', (int) $filters['company_id']);
+        }
+        if (! empty($filters['sector'])) {
+            $query->where('sector', $filters['sector']);
+        }
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
         $canViewFin = $scope->canViewFinancials();
 
         return $query->orderBy('id')->get()->map(function (Project $p) use ($canViewFin) {
@@ -111,6 +166,7 @@ class ReportingController extends Controller
                 'code' => $p->code,
                 'title' => $p->title,
                 'company' => $p->company?->name,
+                'province' => $p->village?->province?->name,
                 'village' => $p->village?->name,
                 'sector' => $p->sector,
                 'status' => $p->status,
@@ -126,16 +182,23 @@ class ReportingController extends Controller
         })->all();
     }
 
-    private function exportVillages(AbacScope $scope): array
+    private function exportVillages(AbacScope $scope, array $filters): array
     {
-        $query = Village::query()->with('province:id,name');
+        $query = Village::query()->with(['province:id,name', 'county:id,name']);
         $scope->applyVillageScope($query);
+        if (! empty($filters['province_id'])) {
+            $query->where('province_id', (int) $filters['province_id']);
+        }
+        if (! empty($filters['sector'])) {
+            $query->where('primary_sector', $filters['sector']);
+        }
 
         return $query->orderByDesc('composite_score')->get()->map(fn (Village $v) => [
             'id' => $v->id,
             'code' => $v->code,
             'name' => $v->name,
             'province' => $v->province?->name,
+            'county' => $v->county?->name,
             'population' => $v->population,
             'primary_sector' => $v->primary_sector,
             'composite_score' => $v->composite_score,
@@ -144,9 +207,14 @@ class ReportingController extends Controller
         ])->all();
     }
 
-    private function exportEffectiveness(AbacScope $scope): array
+    private function exportEffectiveness(AbacScope $scope, array $filters): array
     {
-        $projectIds = Project::query()->tap(fn ($q) => $scope->applyProjectScope($q))->pluck('id');
+        $projectQuery = Project::query()->tap(fn ($q) => $scope->applyProjectScope($q));
+        if (! empty($filters['province_id'])) {
+            $pid = (int) $filters['province_id'];
+            $projectQuery->whereHas('village', fn ($q) => $q->where('province_id', $pid));
+        }
+        $projectIds = $projectQuery->pluck('id');
 
         return EffectivenessEvaluation::with('project:id,code,title')
             ->whereIn('project_id', $projectIds)
@@ -159,9 +227,58 @@ class ReportingController extends Controller
                 'income_before' => $e->income_before,
                 'income_after' => $e->income_after,
                 'jobs_created' => $e->jobs_created,
-                'continuity_score' => $e->continuity_score,
                 'external_dependency_pct' => $e->external_dependency_pct,
                 'self_reliance_verdict' => $e->self_reliance_verdict,
+            ])->all();
+    }
+
+    private function exportDiscrepancies(AbacScope $scope, array $filters): array
+    {
+        $projectQuery = Project::query()->tap(fn ($q) => $scope->applyProjectScope($q));
+        if (! empty($filters['province_id'])) {
+            $pid = (int) $filters['province_id'];
+            $projectQuery->whereHas('village', fn ($q) => $q->where('province_id', $pid));
+        }
+        $projectIds = $projectQuery->pluck('id');
+
+        return ProjectDiscrepancy::with(['project:id,code,title', 'assignee:id,name'])
+            ->whereIn('project_id', $projectIds)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (ProjectDiscrepancy $d) => [
+                'id' => $d->id,
+                'project_code' => $d->project?->code,
+                'project_title' => $d->project?->title,
+                'title' => $d->title,
+                'severity' => $d->severity,
+                'status' => $d->status,
+                'assignee' => $d->assignee?->name,
+                'due_date' => $d->due_date?->format('Y-m-d'),
+            ])->all();
+    }
+
+    private function exportFieldReports(AbacScope $scope, array $filters): array
+    {
+        $projectQuery = Project::query()->tap(fn ($q) => $scope->applyProjectScope($q));
+        if (! empty($filters['province_id'])) {
+            $pid = (int) $filters['province_id'];
+            $projectQuery->whereHas('village', fn ($q) => $q->where('province_id', $pid));
+        }
+        $projectIds = $projectQuery->pluck('id');
+
+        return ProjectReport::with(['project:id,code,title', 'reporter:id,name'])
+            ->whereIn('project_id', $projectIds)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (ProjectReport $r) => [
+                'id' => $r->id,
+                'project_code' => $r->project?->code,
+                'project_title' => $r->project?->title,
+                'report_type' => $r->report_type,
+                'physical_progress_pct' => $r->physical_progress_pct,
+                'inspection_status' => $r->inspection_status,
+                'reporter' => $r->reporter?->name,
+                'submitted_at' => $r->submitted_at?->toIso8601String(),
             ])->all();
     }
 }

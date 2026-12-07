@@ -5,6 +5,7 @@ use App\Modules\Effectiveness\Controllers\EffectivenessController;
 use App\Modules\GIS\Controllers\GisController;
 use App\Modules\IAM\Controllers\AuthController;
 use App\Modules\IAM\Controllers\IamController;
+use App\Modules\IAM\Controllers\SystemSettingsController;
 use App\Modules\Projects\Controllers\DiscrepancyController;
 use App\Modules\Projects\Controllers\FileUploadController;
 use App\Modules\Projects\Controllers\MilestoneController;
@@ -45,6 +46,7 @@ Route::prefix('v1')->group(function () {
     Route::prefix('public')->group(function () {
         Route::get('/overview', [PublicPortalController::class, 'overview']);
         Route::get('/map', [PublicPortalController::class, 'map']);
+        Route::get('/geo-hierarchy', [PublicPortalController::class, 'geoHierarchy']);
         Route::get('/villages', [PublicPortalController::class, 'villages']);
         Route::get('/villages/{id}', [PublicPortalController::class, 'showVillage'])->whereNumber('id');
         Route::get('/projects', [PublicPortalController::class, 'projects']);
@@ -74,6 +76,10 @@ Route::prefix('v1')->group(function () {
             Route::delete('/sessions/{id}', [IamController::class, 'revokeSession'])->whereNumber('id');
             Route::get('/security-summary', [IamController::class, 'securitySummary']);
             Route::get('/audit-logs', [IamController::class, 'auditLogs']);
+            Route::get('/settings/integrations', [SystemSettingsController::class, 'integrations']);
+            Route::put('/settings/integrations', [SystemSettingsController::class, 'updateIntegrations']);
+            Route::post('/settings/test-kavenegar', [SystemSettingsController::class, 'testKavenegar']);
+            Route::post('/settings/test-openai', [SystemSettingsController::class, 'testOpenAi']);
         });
 
         // Villages & Selection (static routes before {id})

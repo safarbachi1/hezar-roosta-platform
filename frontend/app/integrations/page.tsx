@@ -1,0 +1,444 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { Bot, CheckCircle2, KeyRound, Loader2, MessageSquare, Save, ShieldCheck, Zap } from "lucide-react";
+import { apiFetch, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { ROLE_LABELS } from "@/lib/persian";
+import { AppShell } from "@/components/layout/AppShell";
+import { AlertBox } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+
+interface EventRule {
+  event: string;
+  label: string;
+  roles: string[];
+  sms: boolean;
+  in_app: boolean;
+}
+
+interface IntegrationsConfig {
+  kavenegar: {
+    enabled: boolean;
+    has_api_key: boolean;
+    api_key_masked: string;
+    sender_line: string;
+    otp_template: string;
+    event_rules: EventRule[];
+  };
+  openai: {
+    enabled: boolean;
+    has_api_key: boolean;
+    api_key_masked: string;
+    base_url: string;
+    model: string;
+    temperature: number;
+    anonymize_pii: boolean;
+  };
+}
+
+export default function IntegrationsPage() {
+  const { user, hasRole } = useAuth();
+  const [config, setConfig] = useState<IntegrationsConfig | null>(null);
+  const [kavKey, setKavKey] = useState("");
+  const [openKey, setOpenKey] = useState("");
+  const [testPhone, setTestPhone] = useState("09120000000");
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testingKav, setTestingKav] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const canEdit = hasRole("holding_admin");
+
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<IntegrationsConfig>("/iam/settings/integrations");
+      setConfig(res.data);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در بارگذاری تنظیمات یکپارچه‌سازی.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setTimeout(() => {
+      void loadSettings();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [user, loadSettings]);
+
+  async function handleSave() {
+    if (!config) return;
+    setSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await apiFetch<IntegrationsConfig>("/iam/settings/integrations", {
+        method: "PUT",
+        body: {
+          kavenegar: {
+            enabled: config.kavenegar.enabled,
+            api_key: kavKey.trim() || undefined,
+            sender_line: config.kavenegar.sender_line,
+            otp_template: config.kavenegar.otp_template,
+            event_rules: config.kavenegar.event_rules,
+          },
+          openai: {
+            enabled: config.openai.enabled,
+            api_key: openKey.trim() || undefined,
+            base_url: config.openai.base_url,
+            model: config.openai.model,
+            temperature: config.openai.temperature,
+          },
+        },
+      });
+      setConfig(res.data);
+      setKavKey("");
+      setOpenKey("");
+      setFeedback("تنظیمات درگاه پیامکی کاوه‌نگار، قوانین نقش‌ها و هوش مصنوعی با رمزنگاری کلیدها ذخیره شد.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ذخیره تنظیمات.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleTestKavenegar() {
+    setTestingKav(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ message: string }>("/iam/settings/test-kavenegar", {
+        method: "POST",
+        body: { test_phone: testPhone },
+      });
+      setFeedback(res.data.message);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در آزمون درگاه کاوه‌نگار.");
+    } finally {
+      setTestingKav(false);
+    }
+  }
+
+  async function handleTestOpenAi() {
+    setTestingAi(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ message: string }>("/iam/settings/test-openai", {
+        method: "POST",
+      });
+      setFeedback(res.data.message);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در آزمون سرویس هوش مصنوعی.");
+    } finally {
+      setTestingAi(false);
+    }
+  }
+
+  function toggleEventRole(eventIdx: number, roleKey: string) {
+    if (!config || !canEdit) return;
+    const rules = [...config.kavenegar.event_rules];
+    const current = rules[eventIdx];
+    const nextRoles = current.roles.includes(roleKey)
+      ? current.roles.filter((r) => r !== roleKey)
+      : [...current.roles, roleKey];
+    rules[eventIdx] = { ...current, roles: nextRoles };
+    setConfig({ ...config, kavenegar: { ...config.kavenegar, event_rules: rules } });
+  }
+
+  function toggleEventChannel(eventIdx: number, channel: "sms" | "in_app") {
+    if (!config || !canEdit) return;
+    const rules = [...config.kavenegar.event_rules];
+    rules[eventIdx] = { ...rules[eventIdx], [channel]: !rules[eventIdx][channel] };
+    setConfig({ ...config, kavenegar: { ...config.kavenegar, event_rules: rules } });
+  }
+
+  return (
+    <AppShell
+      title="تنظیمات یکپارچه‌سازی پیامک (کاوه‌نگار) و هوش مصنوعی (OpenAI)"
+      subtitle="پیکربندی کلیدهای رمزنگاری‌شده API، ماتریس ارسال پیامک و اعلان به نقش‌ها، و مرز امنیتی مدل زبانی"
+      actions={
+        canEdit && config && (
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            ذخیره تنظیمات یکپارچه‌سازی
+          </button>
+        )
+      }
+    >
+      {error && <AlertBox variant="error">{error}</AlertBox>}
+      {feedback && <AlertBox variant="success">{feedback}</AlertBox>}
+
+      {loading || !config ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Kavenegar SMS Gateway + Role Event Matrix */}
+          <Card
+            title="پیکربندی درگاه پیامکی کاوه‌نگار (Kavenegar API)"
+            subtitle="کلید API در پایگاه داده با رمزنگاری استاندارد ذخیره می‌شود و در خروجی نمایش داده نمی‌شود"
+            action={
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  config.kavenegar.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {config.kavenegar.enabled ? "درگاه فعال" : "حالت شبیه‌ساز محلی"}
+              </span>
+            }
+          >
+            <div className="space-y-5 text-xs">
+              <div className="grid gap-4 md:grid-cols-4">
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-bold">
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    checked={config.kavenegar.enabled}
+                    onChange={(e) =>
+                      setConfig({ ...config, kavenegar: { ...config.kavenegar, enabled: e.target.checked } })
+                    }
+                    className="accent-emerald-600"
+                  />
+                  فعال‌سازی ارسال واقعی پیامک
+                </label>
+
+                <div>
+                  <label className="mb-1 block font-semibold">کلید API کاوه‌نگار</label>
+                  <input
+                    type="password"
+                    disabled={!canEdit}
+                    value={kavKey}
+                    onChange={(e) => setKavKey(e.target.value)}
+                    placeholder={config.kavenegar.has_api_key ? config.kavenegar.api_key_masked : "کلید جدید را وارد کنید..."}
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold">خط ارسال‌کننده</label>
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={config.kavenegar.sender_line}
+                    onChange={(e) =>
+                      setConfig({ ...config, kavenegar: { ...config.kavenegar, sender_line: e.target.value } })
+                    }
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold">نام الگوی Verify / OTP</label>
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={config.kavenegar.otp_template}
+                    onChange={(e) =>
+                      setConfig({ ...config, kavenegar: { ...config.kavenegar, otp_template: e.target.value } })
+                    }
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              {/* Event -> Role Notification Matrix */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 font-extrabold text-[var(--text-primary)]">
+                  <MessageSquare className="h-4 w-4 text-sky-600" />
+                  ماتریس تنظیم رویدادهای پیامک و اعلان بر اساس نقش‌ها
+                </div>
+                <div className="overflow-x-auto rounded-2xl border border-[var(--border-color)]">
+                  <table className="w-full text-right text-xs">
+                    <thead className="border-b border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
+                      <tr>
+                        <th className="py-2.5 px-3">رویداد مهم سامانه</th>
+                        <th className="py-2.5 px-3">پیامک (SMS)</th>
+                        <th className="py-2.5 px-3">اعلان پنل</th>
+                        <th className="py-2.5 px-3">نقش‌های دریافت‌کننده</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-color)]">
+                      {config.kavenegar.event_rules.map((rule, idx) => (
+                        <tr key={rule.event}>
+                          <td className="py-3 px-3 font-bold">{rule.label}</td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="checkbox"
+                              disabled={!canEdit}
+                              checked={rule.sms}
+                              onChange={() => toggleEventChannel(idx, "sms")}
+                              className="accent-emerald-600"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <input
+                              type="checkbox"
+                              disabled={!canEdit}
+                              checked={rule.in_app}
+                              onChange={() => toggleEventChannel(idx, "in_app")}
+                              className="accent-sky-600"
+                            />
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              {Object.entries(ROLE_LABELS).map(([rKey, rLabel]) => {
+                                const active = rule.roles.includes(rKey);
+                                return (
+                                  <button
+                                    key={rKey}
+                                    type="button"
+                                    disabled={!canEdit}
+                                    onClick={() => toggleEventRole(idx, rKey)}
+                                    className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                                      active
+                                        ? "bg-emerald-600 text-white"
+                                        : "border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                                    }`}
+                                  >
+                                    {rLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-color)] pt-3">
+                  <input
+                    type="text"
+                    value={testPhone}
+                    onChange={(e) => setTestPhone(e.target.value)}
+                    dir="ltr"
+                    placeholder="09120000000"
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestKavenegar}
+                    disabled={testingKav}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 font-bold text-white hover:bg-sky-700"
+                  >
+                    {testingKav ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                    آزمون اتصال کاوه‌نگار
+                  </button>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          {/* OpenAI / ChatGPT & Secure RAG Boundary */}
+          <Card
+            title="پیکربندی سرویس هوش مصنوعی (OpenAI / ChatGPT و موتور تحلیل بومی)"
+            subtitle="کلیه داده‌های هویتی و مالی محرمانه پیش از ارسال به مدل خارجی به‌صورت اجباری ناشناس‌سازی می‌شوند"
+            action={
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                ناشناس‌سازی اجباری PII فعال
+              </span>
+            }
+          >
+            <div className="space-y-4 text-xs">
+              <div className="grid gap-4 md:grid-cols-4">
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-bold">
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    checked={config.openai.enabled}
+                    onChange={(e) =>
+                      setConfig({ ...config, openai: { ...config.openai, enabled: e.target.checked } })
+                    }
+                    className="accent-indigo-600"
+                  />
+                  فعال‌سازی اتصال OpenAI خارجی
+                </label>
+
+                <div>
+                  <label className="mb-1 block font-semibold">کلید API OpenAI</label>
+                  <input
+                    type="password"
+                    disabled={!canEdit}
+                    value={openKey}
+                    onChange={(e) => setOpenKey(e.target.value)}
+                    placeholder={config.openai.has_api_key ? config.openai.api_key_masked : "sk-..."}
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold">مدل زبانی (Model)</label>
+                  <select
+                    disabled={!canEdit}
+                    value={config.openai.model}
+                    onChange={(e) => setConfig({ ...config, openai: { ...config.openai, model: e.target.value } })}
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  >
+                    <option value="gpt-4o-mini">gpt-4o-mini</option>
+                    <option value="gpt-4o">gpt-4o</option>
+                    <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-semibold">آدرس Endpoint (Base URL)</label>
+                  <input
+                    type="url"
+                    disabled={!canEdit}
+                    value={config.openai.base_url}
+                    onChange={(e) => setConfig({ ...config, openai: { ...config.openai, base_url: e.target.value } })}
+                    dir="ltr"
+                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 dark:border-emerald-800 dark:bg-emerald-950/20">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <span>
+                    پروتکل امنیتی: پیش از بازیابی اسناد در RAG، مجوز RBAC/ABAC بررسی می‌شود و داده‌های حساس به مدل
+                    خارجی بدون ناشناس‌سازی ارسال نمی‌شوند.
+                  </span>
+                </div>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleTestOpenAi}
+                    disabled={testingAi}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 font-bold text-white hover:bg-indigo-700"
+                  >
+                    {testingAi ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
+                    آزمون اتصال سرویس AI
+                  </button>
+                )}
+              </div>
+            </div>
+          </Card>
+        </div>
+      )}
+    </AppShell>
+  );
+}

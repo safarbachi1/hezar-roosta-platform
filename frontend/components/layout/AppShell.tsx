@@ -7,6 +7,7 @@ import {
   Bell,
   Bot,
   Briefcase,
+  FileSpreadsheet,
   Globe,
   Headphones,
   LayoutDashboard,
@@ -16,6 +17,7 @@ import {
   Menu,
   Moon,
   Printer,
+  Settings2,
   ShieldCheck,
   Sun,
   TrendingUp,
@@ -112,14 +114,26 @@ export function AppShell({
         visible: canSeeEffectiveness,
       },
       {
+        href: "/reports",
+        label: "گزارش‌ها و خروجی Excel",
+        icon: FileSpreadsheet,
+        visible: true,
+      },
+      {
         href: "/support",
         label: "پیام‌رسانی، تیکتینگ و اعلان‌ها",
         icon: Headphones,
         visible: true,
       },
       {
+        href: "/integrations",
+        label: "تنظیمات پیامک و هوش مصنوعی",
+        icon: Settings2,
+        visible: hasRole(["holding_admin", "holding_exec"]),
+      },
+      {
         href: "/admin",
-        label: canSeeSyncOnly ? "تعارض‌های همگام‌سازی" : "حاکمیت، امنیت، نشست‌ها و IAM",
+        label: canSeeSyncOnly ? "تعارض‌های همگام‌سازی" : "کاربران، دسترسی‌ها و امنیت",
         icon: ShieldCheck,
         visible: canSeeAdmin || canSeeSyncOnly,
       },
@@ -146,15 +160,15 @@ export function AppShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between px-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex shrink-0 items-center justify-between px-2">
           <Link href="/dashboard" className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 text-sm font-black text-white shadow-md">
               هـر
             </div>
             <div>
               <div className="text-sm font-extrabold text-[var(--text-primary)]">طرح هزار روستا</div>
-              <div className="text-[11px] text-[var(--text-secondary)]">هلدینگ اقتصاد مردمی</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">سامانه مدیریت عملیات</div>
             </div>
           </Link>
           <button
@@ -166,7 +180,7 @@ export function AppShell({
           </button>
         </div>
 
-        <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 text-xs">
+        <div className="shrink-0 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 text-xs">
           <div className="font-bold text-[var(--text-primary)]">{user.name}</div>
           <div className="mt-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
             {primaryRoleLabel || "کاربر"}
@@ -185,7 +199,7 @@ export function AppShell({
           )}
         </div>
 
-        <nav className="space-y-1">
+        <nav className="flex-1 space-y-1 overflow-y-auto pl-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -219,13 +233,13 @@ export function AppShell({
         </nav>
       </div>
 
-      <div className="space-y-2 border-t border-[var(--border-color)] pt-4">
+      <div className="shrink-0 space-y-2 border-t border-[var(--border-color)] pt-3">
         <Link
           href="/public"
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
         >
           <Globe className="h-4 w-4 text-sky-600" />
-          درگاه شفافیت عمومی مردم
+          نمایش سایت عمومی
         </Link>
         <button
           type="button"
@@ -244,8 +258,8 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)]">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden w-72 shrink-0 border-l border-[var(--border-color)] bg-[var(--bg-surface)] p-4 lg:block">
+      {/* Desktop Sticky Fixed-Height Sidebar */}
+      <aside className="no-print hidden w-72 shrink-0 border-l border-[var(--border-color)] bg-[var(--bg-surface)] p-4 lg:sticky lg:top-0 lg:block lg:h-screen">
         {sidebarContent}
       </aside>
 

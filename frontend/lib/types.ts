@@ -517,6 +517,10 @@ export interface GeoFeatureProperties {
   company_name?: string;
   village_id?: number;
   village_name?: string;
+  manager_name?: string | null;
+  executor_name?: string | null;
+  supervisor_name?: string | null;
+  village_leads?: string[];
   budget_rial?: number;
   spent_rial?: number;
   is_demo?: boolean;

@@ -124,24 +124,39 @@ export async function apiFetch<T>(
   return { data: json.data, meta: json.meta };
 }
 
-export async function downloadExportCsv(type: "projects" | "villages" | "effectiveness"): Promise<void> {
+export async function downloadReportExport(
+  type: "projects" | "villages" | "effectiveness" | "discrepancies" | "field_reports",
+  format: "csv" | "xlsx" = "csv",
+  filters?: { province_id?: string; company_id?: string; sector?: string; status?: string }
+): Promise<void> {
   const token = getStoredToken();
-  const url = `${API_BASE_URL}/reports/export?type=${encodeURIComponent(type)}&format=csv`;
+  const qs = new URLSearchParams({ type, format });
+  if (filters?.province_id) qs.set("province_id", filters.province_id);
+  if (filters?.company_id) qs.set("company_id", filters.company_id);
+  if (filters?.sector) qs.set("sector", filters.sector);
+  if (filters?.status) qs.set("status", filters.status);
+
+  const url = `${API_BASE_URL}/reports/export?${qs.toString()}`;
   const response = await fetch(url, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
   if (!response.ok) {
-    throw new ApiError("EXPORT_FAILED", "امکان دریافت فایل خروجی CSV وجود ندارد.", response.status);
+    throw new ApiError("EXPORT_FAILED", "امکان دریافت فایل خروجی وجود ندارد.", response.status);
   }
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;
-  anchor.download = `hezar-roosta-${type}-${new Date().toISOString().slice(0, 10)}.csv`;
+  const ext = format === "xlsx" ? "xls" : "csv";
+  anchor.download = `hezar-roosta-${type}-${new Date().toISOString().slice(0, 10)}.${ext}`;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(objectUrl);
+}
+
+export async function downloadExportCsv(type: "projects" | "villages" | "effectiveness"): Promise<void> {
+  return downloadReportExport(type, "csv");
 }

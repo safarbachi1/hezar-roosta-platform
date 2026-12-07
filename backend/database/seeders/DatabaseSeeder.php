@@ -94,7 +94,7 @@ class DatabaseSeeder extends Seeder
             'is_demo' => true,
         ]);
 
-        // 2. Provinces & Counties (7 real Iran provinces)
+        // 2. All 31 Official Iran Provinces & Key Counties (Standard Iran Administrative Divisions)
         $gilan = Province::create(['name' => 'گیلان', 'code' => 'IR-GIL', 'center_lat' => 37.2808, 'center_lng' => 49.5832, 'is_demo' => true]);
         $fars = Province::create(['name' => 'فارس', 'code' => 'IR-FRS', 'center_lat' => 29.5918, 'center_lng' => 52.5837, 'is_demo' => true]);
         $khorasan = Province::create(['name' => 'خراسان رضوی', 'code' => 'IR-KHR', 'center_lat' => 36.2605, 'center_lng' => 59.6168, 'is_demo' => true]);
@@ -102,6 +102,44 @@ class DatabaseSeeder extends Seeder
         $khuzestan = Province::create(['name' => 'خوزستان', 'code' => 'IR-KHZ', 'center_lat' => 31.3183, 'center_lng' => 48.6706, 'is_demo' => true]);
         $azerbaijan = Province::create(['name' => 'آذربایجان شرقی', 'code' => 'IR-EAZ', 'center_lat' => 38.0962, 'center_lng' => 46.2738, 'is_demo' => true]);
         $hormozgan = Province::create(['name' => 'هرمزگان', 'code' => 'IR-HRM', 'center_lat' => 27.1832, 'center_lng' => 56.2666, 'is_demo' => true]);
+
+        $remainingProvinces = [
+            ['تهران', 'IR-TEH', 35.6892, 51.3890, ['تهران', 'دماوند', 'فیروزکوه']],
+            ['اصفهان', 'IR-ISF', 32.6539, 51.6660, ['اصفهان', 'کاشان', 'سمیرم']],
+            ['آذربایجان غربی', 'IR-WAZ', 37.5527, 45.0761, ['ارومیه', 'خوی', 'مهاباد']],
+            ['مازندران', 'IR-MZN', 36.5659, 53.0586, ['ساری', 'آمل', 'رامسر']],
+            ['یزد', 'IR-YZD', 31.8974, 54.3569, ['یزد', 'تفت', 'مهریز']],
+            ['سیستان و بلوچستان', 'IR-SBL', 29.4963, 60.8629, ['زاهدان', 'چابهار', 'زابل']],
+            ['کردستان', 'IR-KRD', 35.3149, 46.9988, ['سنندج', 'مریوان', 'بانه']],
+            ['همدان', 'IR-HMD', 34.7992, 48.5146, ['همدان', 'ملایر', 'تویسرکان']],
+            ['لرستان', 'IR-LRS', 33.4878, 48.3558, ['خرم‌آباد', 'بروجرد', 'الیگودرز']],
+            ['کرمانشاه', 'IR-KRH', 34.3142, 47.0650, ['کرمانشاه', 'پاوه', 'اسلام‌آباد غرب']],
+            ['گلستان', 'IR-GLS', 36.8427, 54.4439, ['گرگان', 'گنبد کاووس', 'مینودشت']],
+            ['سمنان', 'IR-SMN', 35.5769, 53.3920, ['سمنان', 'شاهرود', 'دامغان']],
+            ['قم', 'IR-QOM', 34.6416, 50.8746, ['قم', 'کهک', 'جعفرآباد']],
+            ['مرکزی', 'IR-MKZ', 34.0954, 49.7013, ['اراک', 'ساوه', 'محلات']],
+            ['قزوین', 'IR-QAZ', 36.2688, 50.0041, ['قزوین', 'تاکستان', 'الموت']],
+            ['زنجان', 'IR-ZJN', 36.6736, 48.4787, ['زنجان', 'ابهر', 'طارم']],
+            ['اردبیل', 'IR-ARD', 38.2498, 48.2933, ['اردبیل', 'مشگین‌شهر', 'سرعین']],
+            ['البرز', 'IR-ALB', 35.8400, 50.9391, ['کرج', 'طالقان', 'ساوجبلاغ']],
+            ['چهارمحال و بختیاری', 'IR-CHB', 32.3256, 50.8644, ['شهرکرد', 'کوهرنگ', 'لردگان']],
+            ['کهگیلویه و بویراحمد', 'IR-KBG', 30.6684, 51.5875, ['یاسوج', 'دنا', 'گچساران']],
+            ['ایلام', 'IR-ILM', 33.6374, 46.4227, ['ایلام', 'دهلران', 'دره‌شهر']],
+            ['بوشهر', 'IR-BSH', 28.9234, 50.8203, ['بوشهر', 'دشتستان', 'کنگان']],
+            ['خراسان جنوبی', 'IR-KHS', 32.8663, 59.2211, ['بیرجند', 'فردوس', 'طبس']],
+            ['خراسان شمالی', 'IR-KHN', 37.4747, 57.3290, ['بجنورد', 'شیروان', 'اسفراین']],
+        ];
+        foreach ($remainingProvinces as [$pName, $pCode, $pLat, $pLng, $countyNames]) {
+            $prov = Province::create(['name' => $pName, 'code' => $pCode, 'center_lat' => $pLat, 'center_lng' => $pLng, 'is_demo' => true]);
+            foreach ($countyNames as $idx => $cName) {
+                County::create([
+                    'province_id' => $prov->id,
+                    'name' => $cName,
+                    'code' => str_replace('IR-', '', $pCode) . '-' . ($idx + 1),
+                    'is_demo' => true,
+                ]);
+            }
+        }
 
         $cFuman = County::create(['province_id' => $gilan->id, 'name' => 'فومن', 'code' => 'GIL-FUM', 'is_demo' => true]);
         $cAstaneh = County::create(['province_id' => $gilan->id, 'name' => 'آستانه اشرفیه', 'code' => 'GIL-AST', 'is_demo' => true]);

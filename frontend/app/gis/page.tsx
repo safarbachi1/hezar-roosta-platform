@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Compass, ExternalLink, Layers, Loader2, MapPin, Navigation } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { Compass, ExternalLink, FileSpreadsheet, Layers, Loader2, MapPin, Navigation } from "lucide-react";
+import { apiFetch, ApiError, downloadReportExport } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
   PROJECT_STATUS_LABELS,
@@ -426,6 +426,20 @@ export default function GisPage() {
                         {selectedFeature.properties.budget_rial !== undefined && (
                           <div>بودجه مصوب: <strong>{formatRial(selectedFeature.properties.budget_rial)}</strong></div>
                         )}
+                        <div className="space-y-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-2.5 text-[11px]">
+                          <div className="font-bold text-[var(--text-primary)]">کاربران و مسئولان مرتبط:</div>
+                          <div>مدیر پروژه: <strong>{selectedFeature.properties.manager_name || "—"}</strong></div>
+                          <div>مجری میدانی: <strong>{selectedFeature.properties.executor_name || "—"}</strong></div>
+                          <div>ناظر فنی: <strong>{selectedFeature.properties.supervisor_name || "—"}</strong></div>
+                          <div>
+                            کمربسته / راهبر روستا:{" "}
+                            <strong>
+                              {selectedFeature.properties.village_leads && selectedFeature.properties.village_leads.length > 0
+                                ? selectedFeature.properties.village_leads.join("، ")
+                                : "تعیین‌نشده"}
+                            </strong>
+                          </div>
+                        </div>
                         <Link
                           href={`/projects/${selectedFeature.properties.entity_id}`}
                           className="mt-2 inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
@@ -444,13 +458,27 @@ export default function GisPage() {
                     <div>تعداد روستاهای مجاز: <strong>{formatFaNumber(selectedZone.properties.villages_count)}</strong></div>
                     <div>تعداد پروژه‌ها: <strong>{formatFaNumber(selectedZone.properties.projects_count)}</strong></div>
                     <div>میانگین پیشرفت: <strong>{formatFaNumber(selectedZone.properties.avg_progress_pct, 1)}٪</strong></div>
-                    <button
-                      type="button"
-                      onClick={() => setProvinceId(String(selectedZone.properties.province_id))}
-                      className="mt-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
-                    >
-                      فیلتر نقشه به این استان
-                    </button>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setProvinceId(String(selectedZone.properties.province_id))}
+                        className="rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
+                      >
+                        فیلتر نقشه به این استان
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadReportExport("projects", "xlsx", {
+                            province_id: String(selectedZone.properties.province_id),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                        خروجی Excel استان
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-1 text-[var(--text-secondary)]">

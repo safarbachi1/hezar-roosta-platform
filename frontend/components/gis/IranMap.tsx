@@ -45,6 +45,7 @@ export interface IranMapProps {
   colorByCompany?: boolean;
   mapStyle?: MapStyleMode;
   focusFeatureId?: string | null;
+  flyToCoords?: { lat: number; lng: number; zoom?: number } | null;
   onSelectFeature?: (feature: GeoFeature) => void;
   onSelectZone?: (zone: GeoZoneFeature) => void;
 }
@@ -61,6 +62,7 @@ export default function IranMap({
   colorByCompany = false,
   mapStyle = "osm",
   focusFeatureId = null,
+  flyToCoords = null,
   onSelectFeature,
   onSelectZone,
 }: IranMapProps) {
@@ -370,10 +372,22 @@ export default function IranMap({
     }
   }, [focusFeatureId]);
 
+  // Smooth flyTo when external coordinate (Province / County / Village) changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !flyToCoords || !containerRef.current?.isConnected) return;
+    if (!Number.isFinite(flyToCoords.lat) || !Number.isFinite(flyToCoords.lng)) return;
+    try {
+      map.flyTo([flyToCoords.lat, flyToCoords.lng], flyToCoords.zoom ?? 7, { duration: 0.9 });
+    } catch {
+      // ignore
+    }
+  }, [flyToCoords]);
+
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900">
       <div ref={containerRef} className={`w-full ${heightClass}`} />
-      <div className="pointer-events-none absolute bottom-3 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs">
+      <div className="pointer-events-none absolute bottom-7 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> روستا
         </span>

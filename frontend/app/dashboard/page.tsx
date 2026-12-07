@@ -120,7 +120,7 @@ export default function DashboardPage() {
 
   const roleGuidance = (() => {
     if (hasRole(["holding_admin", "holding_exec"])) {
-      return "مرکز فرماندهی کل هلدینگ: رصد یکپارچه ۴ شرکت تابعه، تصویب طرح‌های کلان، کنترل امنیت و نشست‌ها، و پایش خوداتکایی روستاها.";
+      return "نمای مدیریتی کل هلدینگ: پایش تجمیعی ۴ شرکت تابعه، تصویب طرح‌های کلان، کنترل امنیت و نشست‌ها، و ارزیابی اثربخشی.";
     }
     if (hasRole(["company_ceo", "company_pm"])) {
       return "نمای مدیریتی شرکت تابعه: راهبری پیشنهاد طرح‌ها، انتساب مجریان و نقاط عطف، و پیگیری پیشرفت فیزیکی و مالی.";
@@ -163,7 +163,7 @@ export default function DashboardPage() {
 
   return (
     <AppShell
-      title="داشبورد فرماندهی و شاخص‌های کلیدی عملکرد"
+      title="داشبورد مدیریتی و شاخص‌های کلیدی عملکرد"
       subtitle={`نقش فعال: ${roles.map((r) => ROLE_LABELS[r] || r).join(" / ")}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">

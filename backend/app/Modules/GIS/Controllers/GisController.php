@@ -49,7 +49,14 @@ class GisController extends Controller
             )->values();
         }
 
-        $projectQuery = Project::query()->with(['village.province', 'company:id,name,sector']);
+        $projectQuery = Project::query()->with([
+            'village.province',
+            'village.county:id,name',
+            'company:id,name,sector',
+            'manager:id,name',
+            'executor:id,name',
+            'supervisor:id,name',
+        ]);
         $scope->applyProjectScope($projectQuery);
         if ($provinceId = $request->input('province_id')) {
             $projectQuery->whereHas('village', fn ($q) => $q->where('province_id', (int) $provinceId));
@@ -61,6 +68,16 @@ class GisController extends Controller
             $projectQuery->where('status', $status);
         }
         $projects = $projectQuery->get();
+
+        // Map village_id -> assigned village_lead (کمربسته) names
+        $villageLeadsMap = \App\Modules\IAM\Models\UserRoleAssignment::query()
+            ->with(['user:id,name', 'role:id,name'])
+            ->where('is_active', true)
+            ->whereNotNull('village_id')
+            ->whereHas('role', fn ($q) => $q->where('name', 'village_lead'))
+            ->get()
+            ->groupBy('village_id')
+            ->map(fn ($items) => $items->pluck('user.name')->filter()->values()->all());
 
         $features = [];
         foreach ($villages as $village) {
@@ -96,7 +113,13 @@ class GisController extends Controller
                 'company_name' => $project->company?->name,
                 'village_id' => $project->village_id,
                 'village_name' => $project->village->name,
+                'county_name' => $project->village->county?->name,
                 'province_id' => $project->village->province_id,
+                'province_name' => $project->village->province?->name,
+                'manager_name' => $project->manager?->name,
+                'executor_name' => $project->executor?->name,
+                'supervisor_name' => $project->supervisor?->name,
+                'village_leads' => $villageLeadsMap->get($project->village_id, []),
                 'classification' => $project->classification,
                 'is_demo' => $project->is_demo,
             ];

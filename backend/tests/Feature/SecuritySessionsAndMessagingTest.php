@@ -107,4 +107,37 @@ class SecuritySessionsAndMessagingTest extends TestCase
         $gisRes->assertOk();
         $this->assertNotEmpty($gisRes->json('data.zones'));
     }
+
+    public function test_integrations_settings_and_scoped_excel_export(): void
+    {
+        $admin = User::where('email', 'admin@hezarroosta.ir')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/iam/settings/integrations')
+            ->assertOk()
+            ->assertJsonPath('data.openai.anonymize_pii', true);
+
+        $this->actingAs($admin)
+            ->putJson('/api/v1/iam/settings/integrations', [
+                'kavenegar' => [
+                    'enabled' => false,
+                    'api_key' => 'test-secret-key-1234',
+                    'sender_line' => '10004346',
+                    'otp_template' => 'hr-otp',
+                ],
+                'openai' => [
+                    'enabled' => false,
+                    'api_key' => 'sk-test-secret-5678',
+                    'model' => 'gpt-4o-mini',
+                    'temperature' => 0.2,
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.kavenegar.has_api_key', true)
+            ->assertJsonPath('data.openai.has_api_key', true);
+
+        $this->actingAs($admin)
+            ->get('/api/v1/reports/export?type=projects&format=xlsx')
+            ->assertOk();
+    }
 }

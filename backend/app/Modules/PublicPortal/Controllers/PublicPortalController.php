@@ -97,6 +97,24 @@ class PublicPortalController extends Controller
         return ApiResponse::success(SpatialHelper::toFeatureCollection($features, ['zones' => $zoneFeatures]));
     }
 
+    public function geoHierarchy(): JsonResponse
+    {
+        $provinces = Province::query()
+            ->with(['counties:id,province_id,name,code'])
+            ->orderBy('name')
+            ->get(['id', 'name', 'code', 'center_lat', 'center_lng']);
+
+        $villages = Village::query()
+            ->where('classification', '!=', 'confidential')
+            ->orderBy('name')
+            ->get(['id', 'province_id', 'county_id', 'name', 'code', 'lat', 'lng', 'primary_sector', 'composite_score']);
+
+        return ApiResponse::success([
+            'provinces' => $provinces,
+            'villages' => $villages,
+        ]);
+    }
+
     public function villages(Request $request): JsonResponse
     {
         $query = Village::query()

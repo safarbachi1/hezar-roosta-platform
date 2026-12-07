@@ -59,9 +59,23 @@ export function ProjectLifecycleFlow({
   const isPaused = status === "paused";
   const isRevision = status === "revision_requested";
   const isRejected = status === "rejected";
+  const flowPct = status === "completed" ? 100 : Math.round(((activeIndex + 0.5) / STAGES.length) * 100);
 
   return (
     <div className="space-y-4">
+      {/* Animated Flow Track */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+          <span>مسیر جریان بررسی و اجرای پرونده</span>
+          <span className="text-emerald-700 dark:text-emerald-400">{STAGES[activeIndex]?.title}</span>
+        </div>
+        <div className="relative h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div
+            className="h-full rounded-full bg-gradient-to-l from-emerald-500 via-sky-500 to-teal-400 transition-all duration-700"
+            style={{ width: `${flowPct}%` }}
+          />
+        </div>
+      </div>
       {(isPaused || isRevision || isRejected) && (
         <div
           className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${

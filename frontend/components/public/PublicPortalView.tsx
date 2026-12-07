@@ -4,14 +4,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
-  ArrowDownLeft,
   Bot,
-  Building2,
+  Camera,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Eye,
   FileSearch,
-  Fish,
   Globe,
   Layers,
   Loader2,
@@ -19,15 +19,11 @@ import {
   MapPin,
   MessageSquarePlus,
   Moon,
-  Mountain,
   Navigation,
   Search,
   Send,
   Sparkles,
-  Sprout,
   Sun,
-  Tractor,
-  TrendingUp,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -47,15 +43,16 @@ import {
   GeoFeature,
   GeoFeatureCollection,
   GeoZoneFeature,
+  Province,
   PublicOverview,
   PublicProject,
   PublicVillage,
 } from "@/lib/types";
 import type { MapStyleMode } from "@/components/gis/IranMap";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
+import { ProjectCoverArt, ProjectMediaGallery } from "@/components/public/ProjectMediaGallery";
 import { AlertBox, DemoBanner, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { HorizontalBarChart } from "@/components/ui/Charts";
 import { Modal } from "@/components/ui/Modal";
 
 const IranMap = dynamic(() => import("@/components/gis/IranMap"), {
@@ -67,55 +64,34 @@ const IranMap = dynamic(() => import("@/components/gis/IranMap"), {
   ),
 });
 
-const SECTOR_META: Record<
-  string,
-  { icon: React.ComponentType<{ className?: string }>; gradient: string; desc: string }
-> = {
-  agriculture: {
-    icon: Sprout,
-    gradient: "from-emerald-500 to-teal-600",
-    desc: "زنجیره ارزش باغی، گلخانه و آبیاری نوین",
-  },
-  livestock: {
-    icon: Tractor,
-    gradient: "from-amber-500 to-orange-600",
-    desc: "دامپروری نیمه‌صنعتی و فرآوری لبنیات",
-  },
-  fisheries: {
-    icon: Fish,
-    gradient: "from-sky-500 to-blue-600",
-    desc: "پرورش آبزیان، سردخانه و بسته‌بندی",
-  },
-  tourism: {
-    icon: Mountain,
-    gradient: "from-violet-500 to-purple-600",
-    desc: "بوم‌گردی، صنایع‌دستی و گردشگری پایدار",
-  },
-};
+interface GeoHierarchyResponse {
+  provinces: Province[];
+  villages: PublicVillage[];
+}
 
 function ProgressRing({ value, color = "#059669" }: { value: number; color?: string }) {
   const clamped = Math.min(100, Math.max(0, value));
-  const r = 20;
+  const r = 18;
   const c = 2 * Math.PI * r;
   const offset = c - (clamped / 100) * c;
   return (
-    <div className="relative flex h-13 w-13 shrink-0 items-center justify-center">
-      <svg className="h-13 w-13 -rotate-90" viewBox="0 0 48 48">
-        <circle cx="24" cy="24" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-slate-200 dark:text-slate-800" />
+    <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
+      <svg className="h-11 w-11 -rotate-90" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r={r} fill="none" stroke="currentColor" strokeWidth="3.5" className="text-slate-200 dark:text-slate-800" />
         <circle
-          cx="24"
-          cy="24"
+          cx="22"
+          cy="22"
           r={r}
           fill="none"
           stroke={color}
-          strokeWidth="4"
+          strokeWidth="3.5"
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={offset}
           className="transition-all duration-700"
         />
       </svg>
-      <span className="absolute text-[11px] font-black text-[var(--text-primary)]">{formatFaNumber(clamped, 0)}٪</span>
+      <span className="absolute text-[10px] font-black text-[var(--text-primary)]">{formatFaNumber(clamped, 0)}٪</span>
     </div>
   );
 }
@@ -123,28 +99,34 @@ function ProgressRing({ value, color = "#059669" }: { value: number; color?: str
 export function PublicPortalView() {
   const { user, theme, toggleTheme } = useAuth();
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
 
   const [overview, setOverview] = useState<PublicOverview | null>(null);
   const [mapCollection, setMapCollection] = useState<GeoFeatureCollection | null>(null);
   const [villages, setVillages] = useState<PublicVillage[]>([]);
   const [projects, setProjects] = useState<PublicProject[]>([]);
+  const [geoProvinces, setGeoProvinces] = useState<Province[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Map & Directory Filters
+  // Category pill & cascading Iran Geo Locator (Province -> County -> Village)
   const [sectorFilter, setSectorFilter] = useState("");
-  const [provinceFilter, setProvinceFilter] = useState("");
+  const [statusPill, setStatusPill] = useState<"" | "completed" | "in_progress">("");
+  const [selectedProvId, setSelectedProvId] = useState("");
+  const [selectedCountyName, setSelectedCountyName] = useState("");
+  const [selectedGeoVillageId, setSelectedGeoVillageId] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Map states
   const [mapShowVillages, setMapShowVillages] = useState(true);
   const [mapShowActive, setMapShowActive] = useState(true);
   const [mapShowCompleted, setMapShowCompleted] = useState(true);
   const [mapShowZones, setMapShowZones] = useState(true);
   const [mapStyle, setMapStyle] = useState<MapStyleMode>("osm");
   const [focusFeatureId, setFocusFeatureId] = useState<string | null>(null);
+  const [flyToCoords, setFlyToCoords] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [activeMapFeature, setActiveMapFeature] = useState<GeoFeature | null>(null);
   const [activeMapZone, setActiveMapZone] = useState<GeoZoneFeature | null>(null);
-
-  const [activeDirectoryTab, setActiveDirectoryTab] = useState<"projects" | "villages">("projects");
-  const [searchQuery, setSearchQuery] = useState("");
 
   // Detail Modals
   const [selectedProject, setSelectedProject] = useState<PublicProject | null>(null);
@@ -181,16 +163,18 @@ export function PublicPortalView() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [ovRes, mapRes, vilRes, prjRes] = await Promise.all([
+      const [ovRes, mapRes, vilRes, prjRes, geoRes] = await Promise.all([
         apiFetch<PublicOverview>("/public/overview", { token: null }),
         apiFetch<GeoFeatureCollection>("/public/map", { token: null }),
         apiFetch<PublicVillage[]>("/public/villages?per_page=50", { token: null }),
         apiFetch<PublicProject[]>("/public/projects?per_page=50", { token: null }),
+        apiFetch<GeoHierarchyResponse>("/public/geo-hierarchy", { token: null }),
       ]);
       setOverview(ovRes.data);
       setMapCollection(mapRes.data);
       setVillages(vilRes.data || []);
       setProjects(prjRes.data || []);
+      setGeoProvinces(geoRes.data?.provinces || []);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "خطا در دریافت اطلاعات عمومی سامانه.");
     } finally {
@@ -205,12 +189,23 @@ export function PublicPortalView() {
     return () => window.clearTimeout(timer);
   }, [loadPortal]);
 
-  const provincesList = useMemo(() => {
-    const names = new Set<string>();
-    villages.forEach((v) => v.province_name && names.add(v.province_name));
-    projects.forEach((p) => p.province_name && names.add(p.province_name));
-    return Array.from(names);
-  }, [villages, projects]);
+  const activeProvinceObj = useMemo(
+    () => geoProvinces.find((p) => String(p.id) === selectedProvId) || null,
+    [geoProvinces, selectedProvId]
+  );
+
+  const countiesForSelectedProv = useMemo(
+    () => activeProvinceObj?.counties || [],
+    [activeProvinceObj]
+  );
+
+  const villagesForHierarchy = useMemo(() => {
+    return villages.filter((v) => {
+      if (activeProvinceObj && v.province_name !== activeProvinceObj.name) return false;
+      if (selectedCountyName && v.county_name !== selectedCountyName) return false;
+      return true;
+    });
+  }, [villages, activeProvinceObj, selectedCountyName]);
 
   const filteredMapFeatures = useMemo(() => {
     if (!mapCollection?.features) return [];
@@ -218,48 +213,63 @@ export function PublicPortalView() {
       const p = f.properties;
       const s = p.layer === "village" ? p.primary_sector : p.sector;
       if (sectorFilter && s !== sectorFilter) return false;
-      if (provinceFilter && p.province_name !== provinceFilter) return false;
+      if (activeProvinceObj && p.province_name !== activeProvinceObj.name) return false;
+      if (statusPill && p.layer === "project" && p.status !== statusPill) return false;
       return true;
     });
-  }, [mapCollection, sectorFilter, provinceFilter]);
+  }, [mapCollection, sectorFilter, activeProvinceObj, statusPill]);
 
   const filteredMapZones = useMemo(() => {
     if (!mapCollection?.zones) return [];
-    if (!provinceFilter) return mapCollection.zones;
-    return mapCollection.zones.filter((z) => z.properties.province_name === provinceFilter);
-  }, [mapCollection, provinceFilter]);
+    if (!activeProvinceObj) return mapCollection.zones;
+    return mapCollection.zones.filter((z) => z.properties.province_name === activeProvinceObj.name);
+  }, [mapCollection, activeProvinceObj]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
       if (sectorFilter && p.sector !== sectorFilter) return false;
-      if (provinceFilter && p.province_name !== provinceFilter) return false;
+      if (statusPill && p.status !== statusPill) return false;
+      if (activeProvinceObj && p.province_name !== activeProvinceObj.name) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         return (
           p.title.toLowerCase().includes(q) ||
           p.code.toLowerCase().includes(q) ||
-          (p.village_name || "").toLowerCase().includes(q)
+          (p.village_name || "").toLowerCase().includes(q) ||
+          (p.province_name || "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [projects, sectorFilter, provinceFilter, searchQuery]);
+  }, [projects, sectorFilter, statusPill, activeProvinceObj, searchQuery]);
 
-  const filteredVillages = useMemo(() => {
-    return villages.filter((v) => {
-      if (sectorFilter && v.primary_sector !== sectorFilter) return false;
-      if (provinceFilter && v.province_name !== provinceFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          v.name.toLowerCase().includes(q) ||
-          v.code.toLowerCase().includes(q) ||
-          (v.province_name || "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [villages, sectorFilter, provinceFilter, searchQuery]);
+  function handleSelectProvince(provId: string) {
+    setSelectedProvId(provId);
+    setSelectedCountyName("");
+    setSelectedGeoVillageId("");
+    setFocusFeatureId(null);
+    const prov = geoProvinces.find((p) => String(p.id) === provId);
+    if (prov?.center_lat && prov?.center_lng) {
+      setFlyToCoords({ lat: Number(prov.center_lat), lng: Number(prov.center_lng), zoom: 7 });
+    }
+  }
+
+  function handleSelectCounty(countyName: string) {
+    setSelectedCountyName(countyName);
+    setSelectedGeoVillageId("");
+    const matchVillage = villages.find(
+      (v) => v.county_name === countyName && (!activeProvinceObj || v.province_name === activeProvinceObj.name)
+    );
+    if (matchVillage) {
+      setFlyToCoords({ lat: Number(matchVillage.lat), lng: Number(matchVillage.lng), zoom: 9 });
+    }
+  }
+
+  function handleSelectGeoVillage(villageId: string) {
+    setSelectedGeoVillageId(villageId);
+    if (!villageId) return;
+    flyToOnMap(`village-${villageId}`);
+  }
 
   function flyToOnMap(featureId: string) {
     setFocusFeatureId(featureId);
@@ -269,6 +279,11 @@ export function PublicPortalView() {
       setActiveMapFeature(found);
     }
     mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function scrollCarousel(dir: "next" | "prev") {
+    if (!carouselRef.current) return;
+    carouselRef.current.scrollBy({ left: dir === "next" ? -340 : 340, behavior: "smooth" });
   }
 
   async function handleSubmitFeedback(e: React.FormEvent) {
@@ -340,249 +355,283 @@ export function PublicPortalView() {
     }
   }
 
-  const sectorChartData = Object.entries(overview?.sectors_summary || {}).map(([sector, count]) => ({
-    label: SECTOR_LABELS[sector] || sector,
-    value: Number(count),
-    color: SECTOR_COLORS[sector],
-  }));
-
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)]">
-      {/* Top Sticky Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-color)] bg-[var(--bg-surface)]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 lg:px-6">
+      {/* Top Dark-Emerald Institutional Public Header (Inspired by clean public showcase UI) */}
+      <header className="sticky top-0 z-30 border-b border-emerald-900/40 bg-[#0d2b26] text-white shadow-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-600 text-base font-black text-white shadow-lg">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-sm font-black text-slate-950 shadow-sm">
               هـر
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-extrabold text-[var(--text-primary)]">
-                  درگاه شفافیت عمومی مردم — طرح هزار روستا
-                </span>
-                <span className="hidden rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 sm:inline-block dark:bg-emerald-950/60 dark:text-emerald-300">
-                  گروه اقتصاد مردمی
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                پایش زنده طرح‌های روستایی، نقشه تعاملی ایران، مسیر شفاف خوداتکایی و سامانه صدای مردم
-              </p>
+              <div className="text-sm font-extrabold tracking-tight sm:text-base">طرح هزار روستا</div>
+              <div className="text-[11px] text-emerald-200/80">پایش شفاف توسعه و خوداتکایی روستاهای ایران</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 max-w-md">
+            <Search className="pointer-events-none absolute top-2.5 right-3 h-4 w-4 text-emerald-200" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجو در طرح‌ها، روستاها یا استان‌ها (مثلاً ماسوله، گیلان...)"
+              className="w-full rounded-full border border-white/15 bg-white/10 py-2 pr-9 pl-4 text-xs text-white placeholder:text-emerald-100/60 outline-none focus:border-amber-400 focus:bg-white/15"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
             <a
               href="#public-map"
-              className="hidden rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:inline-block"
+              className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold hover:bg-white/20 sm:inline-flex"
             >
-              نقشه ایران
-            </a>
-            <a
-              href="#projects-showcase"
-              className="hidden rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:inline-block"
-            >
-              طرح‌ها و روستاها
-            </a>
-            <a
-              href="#citizen-voice"
-              className="hidden rounded-xl px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:inline-block"
-            >
-              صدای مردم
+              <Compass className="h-3.5 w-3.5 text-amber-300" />
+              جستجو روی نقشه
             </a>
             <button
               type="button"
               onClick={toggleTheme}
-              className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              className="rounded-full border border-white/20 bg-white/10 p-2 hover:bg-white/20"
               title="تغییر تم"
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
             <Link
               href={user ? "/dashboard" : "/login"}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-300"
             >
-              <LogIn className="h-4 w-4" />
-              {user ? "ورود به پنل تخصصی" : "ورود مدیران و کارشناسان"}
+              <LogIn className="h-3.5 w-3.5" />
+              {user ? "پنل مدیریت" : "ورود همکاران"}
             </Link>
+          </div>
+        </div>
+
+        {/* Horizontal Category Pill Strip */}
+        <div className="border-t border-white/10 bg-[#09211d]">
+          <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 text-xs lg:px-6">
+            {[
+              { label: "همه طرح‌ها", sector: "", status: "" as const },
+              { label: "طرح‌های موفق و تکمیل‌شده", sector: "", status: "completed" as const },
+              { label: "طرح‌های در حال اجرا", sector: "", status: "in_progress" as const },
+              { label: "کشاورزی", sector: "agriculture", status: "" as const },
+              { label: "دامپروری", sector: "livestock", status: "" as const },
+              { label: "شیلات", sector: "fisheries", status: "" as const },
+              { label: "گردشگری و بوم‌گردی", sector: "tourism", status: "" as const },
+            ].map((pill) => {
+              const active = sectorFilter === pill.sector && statusPill === pill.status;
+              return (
+                <button
+                  key={pill.label}
+                  type="button"
+                  onClick={() => {
+                    setSectorFilter(pill.sector);
+                    setStatusPill(pill.status);
+                  }}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 font-bold transition ${
+                    active
+                      ? "bg-amber-400 text-slate-950 shadow-xs"
+                      : "bg-white/10 text-emerald-100 hover:bg-white/20"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 lg:px-6">
-        <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
+      {/* Creative Hero Banner + Cascading Province -> County -> Village Selector */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#0d2b26] via-[#103831] to-[var(--bg-canvas)] pb-10 pt-8 text-white">
+        <div className="mx-auto max-w-7xl space-y-6 px-4 lg:px-6">
+          <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
 
-        {loadError && (
-          <AlertBox variant="error" title="خطا در اتصال به سرویس عمومی">
-            {loadError}
-          </AlertBox>
-        )}
+          {loadError && (
+            <AlertBox variant="error" title="خطا در اتصال">
+              {loadError}
+            </AlertBox>
+          )}
 
-        {/* Ambient Hero Section + Live Counters */}
-        <section className="animate-fade-up relative overflow-hidden rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-slate-900 via-emerald-950 to-sky-950 p-6 text-white shadow-2xl sm:p-9">
-          <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-emerald-400/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl" />
-
-          <div className="relative z-10 grid items-center gap-8 lg:grid-cols-12">
+          <div className="animate-fade-up grid items-center gap-6 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-3.5 py-1 text-xs font-semibold text-emerald-200">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
-                رصد برخط و شفاف طرح تحول اقتصادی هزار روستا
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-200">
+                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                گزارش زنده پیشرفت و خوداتکایی روستاهای ایران
               </div>
               <h1 className="text-2xl font-black leading-snug sm:text-3xl lg:text-4xl">
-                از شناسایی ظرفیت بومی تا{" "}
-                <span className="bg-gradient-to-l from-emerald-300 to-sky-300 bg-clip-text text-transparent">
-                  خوداتکایی و درآمد پایدار
-                </span>{" "}
-                در روستاهای ایران
+                شفافیت کامل در اجرای طرح‌های{" "}
+                <span className="text-amber-300">اقتصاد مردمی</span> و اشتغال روستایی
               </h1>
-              <p className="max-w-2xl text-xs leading-7 text-slate-200/90 sm:text-sm">
-                در این درگاه عمومی، شهروندان و پژوهشگران می‌توانند پراکندگی جغرافیایی روستاهای منتخب، پیشرفت فیزیکی
-                طرح‌های کشاورزی، دامداری، شیلات و گردشگری را روی نقشه تعاملی مشاهده کرده و بازخورد یا درخواست خود را با
-                کد رهگیری آنی ثبت کنند.
+              <p className="max-w-2xl text-xs leading-7 text-emerald-100/85 sm:text-sm">
+                وضعیت پروژه‌ها، گالری تصاویر و فیلم‌های میدانی، پراکندگی جغرافیایی استان به استان و مسیر پیشرفت هر طرح را
+                به‌صورت شفاف مشاهده کنید.
               </p>
-              <div className="flex flex-wrap gap-2.5 pt-1 text-xs">
+
+              {/* Cascading Iran Divisions Bar: Province -> County -> Village */}
+              <div className="grid gap-2 rounded-2xl border border-white/20 bg-white/95 p-3 text-slate-900 shadow-xl sm:grid-cols-4">
+                <select
+                  value={selectedProvId}
+                  onChange={(e) => handleSelectProvince(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600"
+                >
+                  <option value="">۱. انتخاب استان ({formatFaNumber(geoProvinces.length)})</option>
+                  {geoProvinces.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedCountyName}
+                  onChange={(e) => handleSelectCounty(e.target.value)}
+                  disabled={!selectedProvId}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50"
+                >
+                  <option value="">۲. انتخاب شهرستان</option>
+                  {countiesForSelectedProv.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedGeoVillageId}
+                  onChange={(e) => handleSelectGeoVillage(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none"
+                >
+                  <option value="">۳. انتخاب روستا ({formatFaNumber(villagesForHierarchy.length)})</option>
+                  {villagesForHierarchy.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.province_name})
+                    </option>
+                  ))}
+                </select>
                 <a
                   href="#public-map"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 font-bold text-slate-950 shadow-lg transition hover:bg-emerald-400"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-800"
                 >
-                  <Compass className="h-4 w-4" />
-                  کاوش نقشه تعاملی ایران
-                </a>
-                <a
-                  href="#citizen-voice"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 font-bold text-white backdrop-blur-xs transition hover:bg-white/20"
-                >
-                  <MessageSquarePlus className="h-4 w-4" />
-                  ثبت دیدگاه و پیگیری مردمی
+                  <Navigation className="h-3.5 w-3.5" />
+                  نمایش روی نقشه
                 </a>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 lg:col-span-5">
               {[
-                {
-                  label: "روستاهای شناسنامه‌دار",
-                  value: overview ? formatFaNumber(overview.total_villages) : "—",
-                  sub: `${overview ? formatFaNumber(overview.selected_villages) : "—"} روستای منتخب نهایی`,
-                  icon: MapPin,
-                  accent: "from-emerald-500/25 to-teal-500/10 border-emerald-400/30",
-                },
-                {
-                  label: "طرح‌های منتشرشده عمومی",
-                  value: overview ? formatFaNumber(overview.total_public_projects) : "—",
-                  sub: `${overview ? formatFaNumber(overview.in_progress_projects) : "—"} طرح در حال اجرا`,
-                  icon: Building2,
-                  accent: "from-sky-500/25 to-blue-500/10 border-sky-400/30",
-                },
-                {
-                  label: "طرح‌های تکمیل‌شده",
-                  value: overview ? formatFaNumber(overview.completed_projects) : "—",
-                  sub: "دارای ارزیابی پایداری",
-                  icon: CheckCircle2,
-                  accent: "from-teal-500/25 to-emerald-500/10 border-teal-400/30",
-                },
-                {
-                  label: "استان‌های تحت پوشش",
-                  value: overview ? formatFaNumber(overview.provinces_covered) : "—",
-                  sub: "۴ حوزه تخصصی اقتصاد مردمی",
-                  icon: Globe,
-                  accent: "from-amber-500/25 to-orange-500/10 border-amber-400/30",
-                },
-              ].map((stat) => {
-                const Icon = stat.icon;
+                { label: "روستاهای شناسنامه‌دار", val: overview?.total_villages, icon: MapPin },
+                { label: "روستاهای منتخب نهایی", val: overview?.selected_villages, icon: CheckCircle2 },
+                { label: "طرح‌های منتشرشده", val: overview?.total_public_projects, icon: Layers },
+                { label: "استان‌های دارای طرح", val: overview?.provinces_covered, icon: Globe },
+              ].map((st) => {
+                const Icon = st.icon;
                 return (
                   <div
-                    key={stat.label}
-                    className={`rounded-2xl border bg-gradient-to-br p-4 backdrop-blur-sm transition hover:-translate-y-0.5 ${stat.accent}`}
+                    key={st.label}
+                    className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm transition hover:bg-white/15"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-medium text-slate-200">{stat.label}</span>
-                      <Icon className="h-4 w-4 text-white/80" />
+                    <div className="flex items-center justify-between text-[11px] text-emerald-100">
+                      <span>{st.label}</span>
+                      <Icon className="h-4 w-4 text-amber-300" />
                     </div>
-                    <div className="mt-2 text-2xl font-black text-white">{stat.value}</div>
-                    <div className="mt-1 text-[11px] text-slate-300">{stat.sub}</div>
+                    <div className="mt-2 text-2xl font-black text-white">
+                      {st.val !== undefined ? formatFaNumber(st.val) : "—"}
+                    </div>
                   </div>
                 );
               })}
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Interactive 4-Sector Showcase */}
-        <section className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          {(["agriculture", "livestock", "fisheries", "tourism"] as const).map((sec) => {
-            const meta = SECTOR_META[sec];
-            const Icon = meta.icon;
-            const active = sectorFilter === sec;
-            const count = overview?.sectors_summary?.[sec] ?? 0;
-            return (
-              <button
-                key={sec}
-                type="button"
-                onClick={() => setSectorFilter((prev) => (prev === sec ? "" : sec))}
-                className={`group rounded-2xl border p-4 text-right transition-all ${
-                  active
-                    ? "border-emerald-500 bg-emerald-50/70 shadow-md ring-2 ring-emerald-500/25 dark:bg-emerald-950/30"
-                    : "border-[var(--border-color)] bg-[var(--bg-surface)] hover:-translate-y-0.5 hover:shadow-md"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-xs ${meta.gradient}`}>
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-bold">
-                    {formatFaNumber(count)} طرح
-                  </span>
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="text-sm font-extrabold text-[var(--text-primary)]">{SECTOR_LABELS[sec]}</span>
-                  <ArrowDownLeft className="h-4 w-4 text-[var(--text-secondary)] transition group-hover:translate-x-[-2px]" />
-                </div>
-                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{meta.desc}</p>
-              </button>
-            );
-          })}
-        </section>
-
-        {/* Visual 4-Step Self-Reliance Flow */}
-        <section className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-xs">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <main className="mx-auto max-w-7xl space-y-10 px-4 py-6 lg:px-6">
+        {/* Horizontal Visual Showcase Carousel of Projects with Media & Video Gallery */}
+        <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-l from-amber-50/70 via-[var(--bg-surface)] to-emerald-50/50 p-5 shadow-md dark:from-amber-950/20 dark:via-[var(--bg-surface)] dark:to-emerald-950/20">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-extrabold text-[var(--text-primary)]">
-                مسیر شفاف تبدیل روستاها به کانون‌های خوداتکا
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                <Camera className="h-3 w-3" /> ویترین میدانی و گالری تصویر و ویدئو
+              </span>
+              <h2 className="mt-1 text-base font-black text-[var(--text-primary)]">
+                طرح‌های موفق و در حال اجرای هزار روستا ({formatFaNumber(filteredProjects.length)} طرح)
               </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                فرآیند ۴ مرحله‌ای از ارزیابی علمی ظرفیت روستا تا نظارت مردمی و سنجش درآمد پایدار
-              </p>
             </div>
-            <span className="rounded-full bg-sky-50 px-3 py-1 text-[11px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
-              نظارت‌پذیری کامل و داده‌محور
-            </span>
-          </div>
-          <div className="grid gap-3 md:grid-cols-4">
-            {[
-              { step: "۰۱", title: "شناسایی و امتیازدهی روستا", desc: "سنجش آب، خاک، زیرساخت، بازار و ظرفیت نیروی کار با نظر راهبر روستا" },
-              { step: "۰۲", title: "تطبیق هوشمند طرح و تصویب", desc: "ارزیابی ریسک و تناسب طرح پیشنهادی شرکت تخصصی پیش از تخصیص منابع" },
-              { step: "۰۳", title: "اجرای میدانی و پایش ناظر", desc: "ثبت گزارش‌های مستند با موقعیت مکانی و تفکیک کامل نقش مجری و ناظر" },
-              { step: "۰۴", title: "ارزیابی پیامد و خوداتکایی", desc: "سنجش افزایش درآمد واقعی خانوار، اشتغال پایدار و قطع وابستگی به حمایت بیرونی" },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="relative rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 transition hover:border-emerald-400"
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => scrollCarousel("prev")}
+                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 hover:bg-[var(--bg-subtle)]"
+                aria-label="قبلی"
               >
-                <span className="font-mono text-xs font-black text-emerald-600 dark:text-emerald-400">گام {item.step}</span>
-                <div className="mt-1 text-xs font-extrabold text-[var(--text-primary)]">{item.title}</div>
-                <p className="mt-1.5 text-[11px] leading-6 text-[var(--text-secondary)]">{item.desc}</p>
-              </div>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollCarousel("next")}
+                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 hover:bg-[var(--bg-subtle)]"
+                aria-label="بعدی"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div ref={carouselRef} className="flex gap-4 overflow-x-auto pb-2 snap-x">
+            {filteredProjects.map((prj) => (
+              <article
+                key={prj.id}
+                className="group w-80 shrink-0 snap-start overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl"
+              >
+                <ProjectCoverArt sector={prj.sector} villageName={prj.village_name} className="h-36" />
+                <div className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono text-[10px] text-[var(--text-secondary)]">
+                        {prj.code} • {prj.province_name}
+                      </div>
+                      <h3 className="mt-0.5 line-clamp-2 text-xs font-extrabold leading-5 text-[var(--text-primary)]">
+                        {prj.title}
+                      </h3>
+                    </div>
+                    <ProgressRing value={prj.progress_pct} color={SECTOR_COLORS[prj.sector]} />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <SectorBadge sector={prj.sector} />
+                    <StatusBadge status={prj.status} />
+                  </div>
+
+                  <p className="line-clamp-2 text-[11px] leading-5 text-[var(--text-secondary)]">{prj.objectives}</p>
+
+                  <div className="flex items-center gap-2 border-t border-[var(--border-color)] pt-2.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProject(prj)}
+                      className="flex-1 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white transition hover:bg-emerald-700"
+                    >
+                      گالری و مسیر اجرا
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => flyToOnMap(`project-${prj.id}`)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] px-2.5 py-2 font-bold text-sky-700 hover:bg-sky-50 dark:text-sky-300"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      نقشه
+                    </button>
+                  </div>
+                </div>
+              </article>
             ))}
           </div>
         </section>
 
-        {/* Interactive GIS Map + Side Dossier Inspector */}
-        <section id="public-map" ref={mapSectionRef} className="scroll-mt-20">
+        {/* Interactive Iran Map + Live Selected Project/Village Detail Panel */}
+        <section id="public-map" ref={mapSectionRef} className="scroll-mt-32">
           <Card
-            title="نقشه تعاملی و چندلایه طرح هزار روستا"
-            subtitle="پهنه‌های استانی، روستاهای منتخب و طرح‌های عمومی (اطلاعات مالی و شخصی محرمانه مطابق قانون منتشر نمی‌شود)"
+            title="نقشه تعاملی پراکندگی طرح‌ها و مناطق ایران"
+            subtitle="با انتخاب استان، شهرستان یا کلیک روی هر نشانگر، موقعیت با حرکت روان نمایش داده می‌شود"
             action={
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[11px] font-bold">
@@ -611,39 +660,7 @@ export function PublicPortalView() {
             }
           >
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <select
-                  value={provinceFilter}
-                  onChange={(e) => {
-                    setProvinceFilter(e.target.value);
-                    setFocusFeatureId(null);
-                  }}
-                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 outline-none"
-                >
-                  <option value="">همه استان‌ها</option>
-                  {provincesList.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={sectorFilter}
-                  onChange={(e) => {
-                    setSectorFilter(e.target.value);
-                    setFocusFeatureId(null);
-                  }}
-                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 outline-none"
-                >
-                  <option value="">همه حوزه‌ها</option>
-                  {Object.entries(SECTOR_LABELS)
-                    .filter(([k]) => k !== "holding")
-                    .map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                </select>
+              <div className="flex flex-wrap items-center gap-4 text-xs">
                 <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium">
                   <input type="checkbox" checked={mapShowZones} onChange={(e) => setMapShowZones(e.target.checked)} className="accent-sky-600" />
                   پهنه‌های استانی
@@ -660,21 +677,6 @@ export function PublicPortalView() {
                   <input type="checkbox" checked={mapShowCompleted} onChange={(e) => setMapShowCompleted(e.target.checked)} className="accent-emerald-600" />
                   تکمیل‌شده
                 </label>
-                {(sectorFilter || provinceFilter || focusFeatureId) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSectorFilter("");
-                      setProvinceFilter("");
-                      setFocusFeatureId(null);
-                      setActiveMapFeature(null);
-                      setActiveMapZone(null);
-                    }}
-                    className="rounded-xl border border-[var(--border-color)] px-2.5 py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                  >
-                    بازنشانی فیلترها
-                  </button>
-                )}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-12">
@@ -694,6 +696,7 @@ export function PublicPortalView() {
                       showZones={mapShowZones}
                       mapStyle={mapStyle}
                       focusFeatureId={focusFeatureId}
+                      flyToCoords={flyToCoords}
                       onSelectFeature={(f) => {
                         setActiveMapZone(null);
                         setActiveMapFeature(f);
@@ -707,281 +710,136 @@ export function PublicPortalView() {
                   )}
                 </div>
 
-                {/* Live Interactive Selected Dossier + Sector Chart */}
-                <div className="flex flex-col gap-4 lg:col-span-4">
-                  <div className="flex-1 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 text-xs">
-                    {activeMapFeature ? (
-                      <div className="animate-fade-up space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                            <Navigation className="h-3.5 w-3.5" />
-                            {activeMapFeature.properties.code}
-                          </span>
-                          {activeMapFeature.properties.layer === "project" && activeMapFeature.properties.status && (
-                            <StatusBadge status={activeMapFeature.properties.status} />
-                          )}
-                        </div>
-                        <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
-                          {activeMapFeature.properties.layer === "village"
-                            ? `روستای ${activeMapFeature.properties.name}`
-                            : activeMapFeature.properties.title}
-                        </h3>
-                        {activeMapFeature.properties.layer === "project" ? (
-                          <div className="space-y-2.5">
-                            <div className="flex items-center gap-2">
-                              <SectorBadge sector={activeMapFeature.properties.sector || "agriculture"} />
-                              <span className="text-[var(--text-secondary)]">
-                                {activeMapFeature.properties.company_name}
-                              </span>
-                            </div>
-                            <div>
-                              روستای هدف: <strong>{activeMapFeature.properties.village_name}</strong> (
-                              {activeMapFeature.properties.province_name})
-                            </div>
-                            <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] p-3">
-                              <span>پیشرفت فیزیکی تاییدشده</span>
-                              <ProgressRing
-                                value={Number(activeMapFeature.properties.progress_pct || 0)}
-                                color={SECTOR_COLORS[activeMapFeature.properties.sector || "agriculture"]}
-                              />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const found = projects.find((pr) => pr.id === activeMapFeature.properties.entity_id);
-                                if (found) setSelectedProject(found);
-                              }}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 font-bold text-white hover:bg-sky-700"
-                            >
-                              <Eye className="h-4 w-4" />
-                              مشاهده پرونده و مسیر مراحل پروژه
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <div>استان: <strong>{activeMapFeature.properties.province_name}</strong></div>
-                            <div>
-                              امتیاز ارزیابی روستا:{" "}
-                              <strong className="text-emerald-700 dark:text-emerald-400">
-                                {formatFaNumber(activeMapFeature.properties.composite_score, 1)} از ۱۰۰
-                              </strong>
-                            </div>
-                            <div>
-                              وضعیت انتخاب:{" "}
-                              <strong>
-                                {SELECTION_STATUS_LABELS[activeMapFeature.properties.selection_status || ""] ||
-                                  activeMapFeature.properties.selection_status}
-                              </strong>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const found = villages.find((vl) => vl.id === activeMapFeature.properties.entity_id);
-                                if (found) setSelectedVillage(found);
-                              }}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 font-bold text-white hover:bg-teal-700"
-                            >
-                              <Eye className="h-4 w-4" />
-                              مشاهده شناسنامه روستا
-                            </button>
-                          </div>
+                <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 text-xs lg:col-span-4">
+                  {activeMapFeature ? (
+                    <div className="animate-fade-up space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                          {activeMapFeature.properties.code}
+                        </span>
+                        {activeMapFeature.properties.layer === "project" && activeMapFeature.properties.status && (
+                          <StatusBadge status={activeMapFeature.properties.status} />
                         )}
                       </div>
-                    ) : activeMapZone ? (
-                      <div className="animate-fade-up space-y-2.5">
-                        <div className="flex items-center gap-1.5 text-sm font-extrabold text-sky-700 dark:text-sky-300">
-                          <Compass className="h-4 w-4" />
-                          منطقه استان {activeMapZone.properties.province_name}
-                        </div>
-                        <div>روستاهای منتشرشده: <strong>{formatFaNumber(activeMapZone.properties.villages_count)}</strong></div>
-                        <div>طرح‌های عمومی: <strong>{formatFaNumber(activeMapZone.properties.projects_count)}</strong></div>
-                        <div>میانگین پیشرفت: <strong>{formatFaNumber(activeMapZone.properties.avg_progress_pct, 1)}٪</strong></div>
-                        <button
-                          type="button"
-                          onClick={() => setProvinceFilter(activeMapZone.properties.province_name)}
-                          className="w-full rounded-xl bg-sky-600 px-3 py-2 font-bold text-white hover:bg-sky-700"
-                        >
-                          تمرکز روی این استان
-                        </button>
+                      <h3 className="text-sm font-extrabold text-[var(--text-primary)]">
+                        {activeMapFeature.properties.layer === "village"
+                          ? `روستای ${activeMapFeature.properties.name}`
+                          : activeMapFeature.properties.title}
+                      </h3>
+                      {activeMapFeature.properties.layer === "project" ? (
+                        <>
+                          <ProjectCoverArt
+                            sector={activeMapFeature.properties.sector || "agriculture"}
+                            villageName={activeMapFeature.properties.village_name}
+                            className="h-28 rounded-xl"
+                          />
+                          <div>شرکت مجری: <strong>{activeMapFeature.properties.company_name}</strong></div>
+                          <div>استان / روستا: <strong>{activeMapFeature.properties.province_name} • {activeMapFeature.properties.village_name}</strong></div>
+                          <div className="flex items-center justify-between rounded-xl bg-[var(--bg-surface)] p-3">
+                            <span>پیشرفت فیزیکی</span>
+                            <ProgressRing
+                              value={Number(activeMapFeature.properties.progress_pct || 0)}
+                              color={SECTOR_COLORS[activeMapFeature.properties.sector || "agriculture"]}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const found = projects.find((pr) => pr.id === activeMapFeature.properties.entity_id);
+                              if (found) setSelectedProject(found);
+                            }}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-700"
+                          >
+                            <Eye className="h-4 w-4" />
+                            باز کردن گالری و مسیر پیشرفت
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <div>استان: <strong>{activeMapFeature.properties.province_name}</strong></div>
+                          <div>امتیاز ارزیابی روستا: <strong>{formatFaNumber(activeMapFeature.properties.composite_score, 1)} از ۱۰۰</strong></div>
+                          <div>وضعیت: <strong>{SELECTION_STATUS_LABELS[activeMapFeature.properties.selection_status || ""] || activeMapFeature.properties.selection_status}</strong></div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const found = villages.find((vl) => vl.id === activeMapFeature.properties.entity_id);
+                              if (found) setSelectedVillage(found);
+                            }}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 font-bold text-white hover:bg-teal-700"
+                          >
+                            <Eye className="h-4 w-4" />
+                            مشاهده شناسنامه روستا
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ) : activeMapZone ? (
+                    <div className="animate-fade-up space-y-2.5">
+                      <div className="text-sm font-extrabold text-sky-700 dark:text-sky-300">
+                        استان {activeMapZone.properties.province_name}
                       </div>
-                    ) : (
-                      <div className="space-y-2 text-[var(--text-secondary)]">
-                        <div className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
-                          <Sparkles className="h-4 w-4 text-emerald-600" />
-                          جزئیات زنده نقطه انتخابی
-                        </div>
-                        <p>
-                          روی هر نشانگر چشمک‌زن پروژه، روستا یا پهنه استانی روی نقشه کلیک کنید تا مشخصات و نمودار پیشرفت آن
-                          بلافاصله اینجا نمایش داده شود.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4">
-                    <div className="mb-3 text-xs font-bold text-[var(--text-primary)]">توزیع طرح‌های عمومی به تفکیک حوزه</div>
-                    <HorizontalBarChart data={sectorChartData} unit="طرح" />
-                  </div>
+                      <div>روستاهای منتشرشده: <strong>{formatFaNumber(activeMapZone.properties.villages_count)}</strong></div>
+                      <div>طرح‌های عمومی: <strong>{formatFaNumber(activeMapZone.properties.projects_count)}</strong></div>
+                      <div>میانگین پیشرفت: <strong>{formatFaNumber(activeMapZone.properties.avg_progress_pct, 1)}٪</strong></div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectProvince(String(activeMapZone.properties.province_id))}
+                        className="w-full rounded-xl bg-sky-600 px-3 py-2 font-bold text-white"
+                      >
+                        تمرکز روی استان
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 text-[var(--text-secondary)]">
+                      <div className="font-bold text-[var(--text-primary)]">مشاهده جزئیات روی نقشه</div>
+                      <p>روی هر نقطه یا پهنه استان کلیک کنید تا مشخصات طرح، شرکت مجری و گالری تصویری آن اینجا باز شود.</p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           </Card>
         </section>
 
-        {/* Rich Visual Showcase: Projects & Villages Cards */}
-        <section id="projects-showcase" className="scroll-mt-20">
-          <Card
-            title="ویترین طرح‌های اقتصادی و روستاهای منتخب"
-            subtitle="روی هر کارت کلیک کنید تا مسیر کامل بررسی و اجرا را ببینید یا مکان آن را با انیمیشن روی نقشه بیابید"
-            action={
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-2.5 right-3 h-3.5 w-3.5 text-[var(--text-secondary)]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="جستجوی طرح، کد یا روستا..."
-                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] py-1.5 pr-8 pl-3 text-xs outline-none focus:border-emerald-500"
-                  />
+        {/* Horizontal Strip: Selected Villages & Provinces */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-black text-[var(--text-primary)]">روستاهای منتخب و کانون‌های اجرایی ایران</h2>
+            <span className="text-xs text-[var(--text-secondary)]">برای حرکت نقشه روی هر روستا کلیک کنید</span>
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {villages.map((vil) => (
+              <button
+                key={vil.id}
+                type="button"
+                onClick={() => flyToOnMap(`village-${vil.id}`)}
+                className="w-56 shrink-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-right shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500"
+              >
+                <ProjectCoverArt sector={vil.primary_sector} villageName={vil.name} className="h-24" />
+                <div className="p-3 text-xs">
+                  <div className="font-extrabold text-[var(--text-primary)]">روستای {vil.name}</div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {vil.province_name} • امتیاز {formatFaNumber(vil.composite_score, 1)}
+                  </div>
                 </div>
-                <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-0.5 text-xs font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setActiveDirectoryTab("projects")}
-                    className={`rounded-lg px-3 py-1.5 transition ${
-                      activeDirectoryTab === "projects" ? "bg-emerald-600 text-white" : "text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    طرح‌ها ({formatFaNumber(filteredProjects.length)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDirectoryTab("villages")}
-                    className={`rounded-lg px-3 py-1.5 transition ${
-                      activeDirectoryTab === "villages" ? "bg-emerald-600 text-white" : "text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    روستاها ({formatFaNumber(filteredVillages.length)})
-                  </button>
-                </div>
-              </div>
-            }
-          >
-            {activeDirectoryTab === "projects" ? (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {filteredProjects.map((prj) => (
-                  <article
-                    key={prj.id}
-                    className="group flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 transition-all hover:-translate-y-1 hover:border-emerald-400 hover:shadow-lg"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-1">
-                          <span className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">{prj.code}</span>
-                          <h3 className="text-sm font-extrabold leading-6 text-[var(--text-primary)]">{prj.title}</h3>
-                        </div>
-                        <ProgressRing value={prj.progress_pct} color={SECTOR_COLORS[prj.sector]} />
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <SectorBadge sector={prj.sector} />
-                        <StatusBadge status={prj.status} />
-                      </div>
-
-                      <p className="line-clamp-2 text-xs leading-6 text-[var(--text-secondary)]">{prj.objectives}</p>
-
-                      <div className="rounded-xl bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
-                        <div>روستا: <strong className="text-[var(--text-primary)]">{prj.village_name}</strong> ({prj.province_name})</div>
-                        <div>مجری تخصصی: <strong className="text-[var(--text-primary)]">{prj.company_name}</strong></div>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-color)] pt-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProject(prj)}
-                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white transition hover:bg-emerald-700"
-                      >
-                        <TrendingUp className="h-3.5 w-3.5" />
-                        مسیر و جزئیات
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => flyToOnMap(`project-${prj.id}`)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold text-sky-700 transition hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-950/40"
-                        title="پرواز نقشه به مکان طرح"
-                      >
-                        <Navigation className="h-3.5 w-3.5" />
-                        روی نقشه
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {filteredVillages.map((vil) => (
-                  <article
-                    key={vil.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 transition-all hover:-translate-y-1 hover:border-teal-400 hover:shadow-lg"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="font-mono text-[11px] font-semibold text-[var(--text-secondary)]">{vil.code}</span>
-                          <h3 className="text-sm font-extrabold text-[var(--text-primary)]">روستای {vil.name}</h3>
-                          <div className="text-[11px] text-[var(--text-secondary)]">
-                            استان {vil.province_name} • {vil.county_name || ""}
-                          </div>
-                        </div>
-                        <ProgressRing value={vil.composite_score} color="#0f766e" />
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <SectorBadge sector={vil.primary_sector} />
-                        <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-800 dark:bg-teal-950/60 dark:text-teal-200">
-                          {SELECTION_STATUS_LABELS[vil.selection_status] || vil.selection_status}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-color)] pt-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedVillage(vil)}
-                        className="flex-1 rounded-xl bg-teal-600 px-3 py-2 font-bold text-white transition hover:bg-teal-700"
-                      >
-                        مشاهده شناسنامه
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => flyToOnMap(`village-${vil.id}`)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold text-sky-700 transition hover:bg-sky-50 dark:text-sky-300"
-                      >
-                        <Navigation className="h-3.5 w-3.5" />
-                        روی نقشه
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </Card>
+              </button>
+            ))}
+          </div>
         </section>
 
         {/* Citizen Voice: Public AI + Feedback + Tracking */}
-        <section id="citizen-voice" className="grid scroll-mt-20 gap-6 lg:grid-cols-12">
+        <section id="citizen-voice" className="grid scroll-mt-24 gap-6 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-5">
             <Card
               title="دستیار هوشمند عمومی طرح هزار روستا"
-              subtitle="پاسخگویی بر اساس اطلاعات منتشرشده عمومی با ذکر منبع و سطح اطمینان"
+              subtitle="پاسخگویی بر اساس اطلاعات منتشرشده عمومی با ذکر منبع"
             >
               <form onSubmit={handlePublicAiAsk} className="space-y-3">
                 <textarea
                   rows={3}
                   value={aiQuery}
                   onChange={(e) => setAiQuery(e.target.value)}
-                  placeholder="مثلاً: طرح هزار روستا در چه حوزه‌هایی فعالیت دارد و چگونه روستاها انتخاب می‌شوند؟"
+                  placeholder="مثلاً: طرح هزار روستا در چه حوزه‌هایی فعالیت دارد؟"
                   className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
                 />
                 <button
@@ -1001,32 +859,17 @@ export function PublicPortalView() {
               )}
 
               {aiResult && (
-                <div className="animate-fade-up mt-4 space-y-3 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs dark:border-indigo-800 dark:bg-indigo-950/30">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-indigo-800 dark:text-indigo-200">پاسخ هوشمند مستند</span>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-slate-900 dark:text-indigo-300">
-                      اطمینان: {formatFaNumber(Math.round((aiResult.confidence || 0) * 100))}٪
-                    </span>
+                <div className="animate-fade-up mt-4 space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs dark:border-indigo-800 dark:bg-indigo-950/30">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>پاسخ مستند</span>
+                    <span>اطمینان: {formatFaNumber(Math.round((aiResult.confidence || 0) * 100))}٪</span>
                   </div>
-                  <p className="leading-6 text-[var(--text-primary)]">{aiResult.answer}</p>
-                  {aiResult.sources?.length > 0 && (
-                    <div className="border-t border-indigo-200/70 pt-2 dark:border-indigo-800/70">
-                      <div className="font-bold">منابع:</div>
-                      <ul className="list-disc space-y-0.5 pr-4 text-[11px] text-[var(--text-secondary)]">
-                        {aiResult.sources.map((src, i) => (
-                          <li key={i}>{String(src.title || src.type || "مستند عمومی")}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {aiResult.uncertainty_warning && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-300">{aiResult.uncertainty_warning}</p>
-                  )}
+                  <p className="leading-6">{aiResult.answer}</p>
                 </div>
               )}
             </Card>
 
-            <Card title="پیگیری کد رهگیری درخواست مردمی" subtitle="وضعیت رسیدگی و پاسخ رسمی شرکت مسئول را استعلام بگیرید">
+            <Card title="پیگیری کد رهگیری درخواست مردمی">
               <form onSubmit={handleTrackLookup} className="flex gap-2">
                 <input
                   type="text"
@@ -1039,153 +882,100 @@ export function PublicPortalView() {
                 <button
                   type="submit"
                   disabled={trackLoading}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700"
                 >
                   {trackLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />}
                   استعلام
                 </button>
               </form>
-
-              {trackError && (
-                <div className="mt-3">
-                  <AlertBox variant="error">{trackError}</AlertBox>
-                </div>
-              )}
-
+              {trackError && <div className="mt-3"><AlertBox variant="error">{trackError}</AlertBox></div>}
               {trackResult && (
-                <div className="animate-fade-up mt-4 space-y-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
-                      {trackResult.tracking_code}
-                    </span>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
-                      {FEEDBACK_STATUS_LABELS[trackResult.status] || trackResult.status}
-                    </span>
+                <div className="mt-3 space-y-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="font-mono text-emerald-700 dark:text-emerald-400">{trackResult.tracking_code}</span>
+                    <span>{FEEDBACK_STATUS_LABELS[trackResult.status] || trackResult.status}</span>
                   </div>
                   <div>دسته‌بندی: {FEEDBACK_CATEGORY_LABELS[trackResult.category] || trackResult.category}</div>
                   {trackResult.assigned_company && <div>واحد مسئول: {trackResult.assigned_company}</div>}
-                  {trackResult.village_name && <div>روستا: {trackResult.village_name}</div>}
-                  {trackResult.public_response && (
-                    <div className="rounded-xl bg-[var(--bg-surface)] p-3 text-[var(--text-primary)]">
-                      <span className="font-bold">پاسخ رسمی: </span>
-                      {trackResult.public_response}
-                    </div>
-                  )}
+                  {trackResult.public_response && <div className="rounded-lg bg-[var(--bg-surface)] p-2">{trackResult.public_response}</div>}
                 </div>
               )}
             </Card>
           </div>
 
           <div className="lg:col-span-7">
-            <Card
-              title="ثبت نظر، پیشنهاد یا شکایت مردمی"
-              subtitle="پیام شما با هوش مصنوعی به شرکت تخصصی مربوط ارجاع داده می‌شود و کد رهگیری آنی دریافت می‌کنید"
-            >
+            <Card title="ثبت نظر، پیشنهاد یا شکایت مردمی" subtitle="درخواست شما به شرکت تخصصی مربوط ارجاع داده می‌شود و کد رهگیری دریافت می‌کنید">
               <form onSubmit={handleSubmitFeedback} className="space-y-4">
                 {fbError && <AlertBox variant="error">{fbError}</AlertBox>}
                 {fbSuccess && (
-                  <AlertBox variant="success" title="درخواست شما ثبت و ارجاع شد">
-                    <div className="space-y-1">
-                      <div>
-                        کد رهگیری شما:{" "}
-                        <strong className="font-mono text-sm underline">{fbSuccess.tracking_code}</strong>
-                      </div>
-                      {fbSuccess.assigned_company && (
-                        <div>ارجاع خودکار به: {fbSuccess.assigned_company}</div>
-                      )}
-                    </div>
+                  <AlertBox variant="success" title="درخواست ثبت شد">
+                    کد رهگیری: <strong className="font-mono underline">{fbSuccess.tracking_code}</strong>
                   </AlertBox>
                 )}
 
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold">نوع پیام</label>
-                    <select
-                      value={fbCategory}
-                      onChange={(e) =>
-                        setFbCategory(e.target.value as "suggestion" | "complaint" | "question" | "appreciation")
-                      }
-                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-                    >
-                      {Object.entries(FEEDBACK_CATEGORY_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold">روستای مرتبط (اختیاری)</label>
-                    <select
-                      value={fbVillageId}
-                      onChange={(e) => setFbVillageId(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-                    >
-                      <option value="">انتخاب روستا...</option>
-                      {villages.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.name} ({v.province_name})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold">طرح مرتبط (اختیاری)</label>
-                    <select
-                      value={fbProjectId}
-                      onChange={(e) => setFbProjectId(e.target.value)}
-                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-                    >
-                      <option value="">انتخاب طرح...</option>
-                      {projects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    value={fbCategory}
+                    onChange={(e) => setFbCategory(e.target.value as "suggestion" | "complaint" | "question" | "appreciation")}
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  >
+                    {Object.entries(FEEDBACK_CATEGORY_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={fbVillageId}
+                    onChange={(e) => setFbVillageId(e.target.value)}
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  >
+                    <option value="">روستای مرتبط (اختیاری)</option>
+                    {villages.map((v) => (
+                      <option key={v.id} value={v.id}>{v.name} ({v.province_name})</option>
+                    ))}
+                  </select>
+                  <select
+                    value={fbProjectId}
+                    onChange={(e) => setFbProjectId(e.target.value)}
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  >
+                    <option value="">طرح مرتبط (اختیاری)</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>{p.title}</option>
+                    ))}
+                  </select>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold">متن نظر، درخواست یا گزارش مردمی</label>
-                  <textarea
-                    required
-                    minLength={5}
-                    rows={4}
-                    value={fbMessage}
-                    onChange={(e) => setFbMessage(e.target.value)}
-                    placeholder="دیدگاه یا گزارش خود را با جزئیات بنویسید..."
-                    className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
-                  />
-                </div>
+                <textarea
+                  required
+                  minLength={5}
+                  rows={4}
+                  value={fbMessage}
+                  onChange={(e) => setFbMessage(e.target.value)}
+                  placeholder="متن نظر یا گزارش خود را بنویسید..."
+                  className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+                />
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold">نام (اختیاری)</label>
-                    <input
-                      type="text"
-                      value={fbName}
-                      onChange={(e) => setFbName(e.target.value)}
-                      placeholder="نام شهروند"
-                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold">شماره تماس / ایمیل (اختیاری و محرمانه)</label>
-                    <input
-                      type="text"
-                      value={fbContact}
-                      onChange={(e) => setFbContact(e.target.value)}
-                      placeholder="در درگاه عمومی منتشر نمی‌شود"
-                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    value={fbName}
+                    onChange={(e) => setFbName(e.target.value)}
+                    placeholder="نام (اختیاری)"
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={fbContact}
+                    onChange={(e) => setFbContact(e.target.value)}
+                    placeholder="شماره تماس / ایمیل (محرمانه)"
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                  />
                 </div>
 
                 <button
                   type="submit"
                   disabled={fbSubmitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
                 >
                   {fbSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                   ارسال و دریافت کد رهگیری
@@ -1196,15 +986,21 @@ export function PublicPortalView() {
         </section>
       </main>
 
-      {/* Public Project Detail + Visual Flow Modal */}
+      {/* Rich Project Detail + Media Gallery + Animated Lifecycle Flow Modal */}
       <Modal
         open={Boolean(selectedProject)}
         onClose={() => setSelectedProject(null)}
-        title={selectedProject ? `پرونده عمومی طرح: ${selectedProject.title}` : ""}
+        title={selectedProject ? `پرونده و گالری میدانی: ${selectedProject.title}` : ""}
         maxWidth="max-w-4xl"
       >
         {selectedProject && (
           <div className="space-y-5 text-xs">
+            <ProjectMediaGallery
+              sector={selectedProject.sector}
+              projectTitle={selectedProject.title}
+              villageName={selectedProject.village_name}
+            />
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <SectorBadge sector={selectedProject.sector} />
@@ -1218,7 +1014,7 @@ export function PublicPortalView() {
                   setSelectedProject(null);
                   flyToOnMap(`project-${id}`);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
+                className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white"
               >
                 <Navigation className="h-3.5 w-3.5" />
                 نمایش روی نقشه
@@ -1231,22 +1027,16 @@ export function PublicPortalView() {
               compact
             />
 
-            <p className="rounded-2xl bg-[var(--bg-canvas)] p-4 leading-7 text-[var(--text-primary)]">
-              {selectedProject.objectives}
-            </p>
+            <p className="rounded-2xl bg-[var(--bg-canvas)] p-4 leading-7">{selectedProject.objectives}</p>
 
             <div className="grid gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
-              <div>شرکت تخصصی مجری: <strong>{selectedProject.company_name || "—"}</strong></div>
+              <div>شرکت مجری: <strong>{selectedProject.company_name || "—"}</strong></div>
               <div>روستا و استان: <strong>{selectedProject.village_name} ({selectedProject.province_name})</strong></div>
-              <div>تاریخ شروع: <strong>{formatFaDate(selectedProject.start_date)}</strong></div>
-              <div>تاریخ پایان برنامه‌ریزی‌شده: <strong>{formatFaDate(selectedProject.end_date)}</strong></div>
-              <div>وضعیت جاری: <strong>{PROJECT_STATUS_LABELS[selectedProject.status]}</strong></div>
-              <div>پیشرفت فیزیکی تاییدشده: <strong>{formatFaNumber(selectedProject.progress_pct, 1)}٪</strong></div>
+              <div>شروع (شمسی): <strong>{formatFaDate(selectedProject.start_date)}</strong></div>
+              <div>پایان برنامه‌ریزی‌شده (شمسی): <strong>{formatFaDate(selectedProject.end_date)}</strong></div>
+              <div>وضعیت: <strong>{PROJECT_STATUS_LABELS[selectedProject.status]}</strong></div>
+              <div>پیشرفت فیزیکی: <strong>{formatFaNumber(selectedProject.progress_pct, 1)}٪</strong></div>
             </div>
-
-            <AlertBox variant="info">
-              اطلاعات مالی، قراردادی و هویتی افراد در درگاه عمومی منتشر نمی‌شود و صرفاً شاخص‌های پیشرفت و اهداف قابل مشاهده است.
-            </AlertBox>
           </div>
         )}
       </Modal>
@@ -1259,29 +1049,12 @@ export function PublicPortalView() {
       >
         {selectedVillage && (
           <div className="space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <SectorBadge sector={selectedVillage.primary_sector} />
-                <span className="font-mono text-[var(--text-secondary)]">{selectedVillage.code}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const id = selectedVillage.id;
-                  setSelectedVillage(null);
-                  flyToOnMap(`village-${id}`);
-                }}
-                className="inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3 py-1.5 font-bold text-white hover:bg-teal-700"
-              >
-                <Navigation className="h-3.5 w-3.5" />
-                نمایش روی نقشه
-              </button>
-            </div>
+            <ProjectCoverArt sector={selectedVillage.primary_sector} villageName={selectedVillage.name} className="h-32 rounded-2xl" />
             <div className="grid gap-3 rounded-2xl bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
               <div>استان / شهرستان: <strong>{selectedVillage.province_name} / {selectedVillage.county_name || "—"}</strong></div>
               <div>وضعیت انتخاب: <strong>{SELECTION_STATUS_LABELS[selectedVillage.selection_status] || selectedVillage.selection_status}</strong></div>
               <div>امتیاز ترکیبی: <strong>{formatFaNumber(selectedVillage.composite_score, 1)} از ۱۰۰</strong></div>
-              <div>مختصات جغرافیایی: <strong className="font-mono" dir="ltr">{selectedVillage.lat}, {selectedVillage.lng}</strong></div>
+              <div>مختصات: <strong className="font-mono" dir="ltr">{selectedVillage.lat}, {selectedVillage.lng}</strong></div>
             </div>
           </div>
         )}

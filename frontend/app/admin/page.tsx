@@ -37,6 +37,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox } from "@/components/ui/Badge";
 import { Card, StatCard } from "@/components/ui/Card";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { Modal } from "@/components/ui/Modal";
 
 type AdminTab = "orgs" | "users" | "roles" | "security" | "sync";
@@ -329,8 +330,8 @@ export default function AdminPage() {
 
   return (
     <AppShell
-      title="مرکز حاکمیت، کنترل دسترسی، امنیت و نشست‌ها"
-      subtitle="مدیریت ساختار سازمانی، کمربسته‌ها و تفویض اختیار، ماتریس مجوزها، نشست‌های فعال و زنجیره ممیزی"
+      title="مدیریت کاربران، دسترسی‌ها، امنیت و نشست‌ها"
+      subtitle="ساختار سازمانی، کمربسته‌ها و تفویض اختیار، ماتریس مجوزها، نشست‌های فعال و گزارش ممیزی"
     >
       {error && <AlertBox variant="error">{error}</AlertBox>}
       {feedback && <AlertBox variant="success">{feedback}</AlertBox>}
@@ -430,9 +431,9 @@ export default function AdminPage() {
                 </button>
               }
             >
-              <div className="overflow-x-auto">
+              <div className="max-h-[420px] overflow-auto">
                 <table className="w-full text-right text-xs">
-                  <thead className="border-b border-[var(--border-color)] text-[var(--text-secondary)]">
+                  <thead className="sticky top-0 z-10 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                     <tr>
                       <th className="py-2.5 px-3">نام و مشخصات</th>
                       <th className="py-2.5 px-3">ایمیل / نام کاربری</th>
@@ -691,9 +692,9 @@ export default function AdminPage() {
                 title="مدیریت نشست‌های فعال کاربران (Active Sessions)"
                 subtitle="ابطال آنی توکن نشست مشکوک یا کاربر جداشده با ثبت رویداد امنیتی"
               >
-                <div className="overflow-x-auto">
+                <div className="max-h-[360px] overflow-auto">
                   <table className="w-full text-right text-xs">
-                    <thead className="border-b border-[var(--border-color)] text-[var(--text-secondary)]">
+                    <thead className="sticky top-0 z-10 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                       <tr>
                         <th className="py-2 px-3">شناسه</th>
                         <th className="py-2 px-3">کاربر</th>
@@ -1014,24 +1015,12 @@ export default function AdminPage() {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-semibold">شروع اعتبار تفویض (اختیاری)</label>
-              <input
-                type="date"
-                value={assignValidFrom}
-                onChange={(e) => setAssignValidFrom(e.target.value)}
-                dir="ltr"
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
-              />
+              <label className="mb-1 block font-semibold">شروع اعتبار تفویض (شمسی)</label>
+              <JalaliDatePicker value={assignValidFrom} onChange={setAssignValidFrom} placeholder="تاریخ شروع..." />
             </div>
             <div>
-              <label className="mb-1 block font-semibold">پایان اعتبار تفویض (اختیاری)</label>
-              <input
-                type="date"
-                value={assignValidUntil}
-                onChange={(e) => setAssignValidUntil(e.target.value)}
-                dir="ltr"
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
-              />
+              <label className="mb-1 block font-semibold">پایان اعتبار تفویض (شمسی)</label>
+              <JalaliDatePicker value={assignValidUntil} onChange={setAssignValidUntil} placeholder="تاریخ پایان..." />
             </div>
           </div>
 
