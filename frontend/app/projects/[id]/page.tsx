@@ -32,6 +32,7 @@ import {
 } from "@/lib/persian";
 import { Project, ProjectAiEvaluation, User as PlatformUser } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
+import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
 import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 
@@ -434,6 +435,12 @@ export default function ProjectDetailPage() {
             }
           >
             <div className="space-y-4">
+              <ProjectLifecycleFlow
+                status={project.status}
+                progressPct={project.progress_pct}
+                histories={project.status_histories || []}
+              />
+
               <p className="text-sm leading-7 text-[var(--text-primary)]">{project.objectives}</p>
 
               <div className="grid gap-3 rounded-2xl bg-[var(--bg-canvas)] p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">

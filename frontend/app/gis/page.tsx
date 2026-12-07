@@ -2,26 +2,37 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { Layers, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Compass, ExternalLink, Layers, Loader2, MapPin, Navigation } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { PROJECT_STATUS_LABELS, SECTOR_LABELS, formatFaNumber } from "@/lib/persian";
 import {
+  PROJECT_STATUS_LABELS,
+  SECTOR_LABELS,
+  SELECTION_STATUS_LABELS,
+  WATER_STATUS_LABELS,
+  formatFaNumber,
+  formatRial,
+} from "@/lib/persian";
+import {
+  GeoFeature,
   GeoFeatureCollection,
+  GeoZoneFeature,
   GisDensityRow,
   GisProvinceCompare,
   Organization,
   Province,
 } from "@/lib/types";
+import type { MapStyleMode } from "@/components/gis/IranMap";
 import { AppShell } from "@/components/layout/AppShell";
-import { AlertBox } from "@/components/ui/Badge";
+import { AlertBox, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { HorizontalBarChart } from "@/components/ui/Charts";
 
 const IranMap = dynamic(() => import("@/components/gis/IranMap"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[520px] items-center justify-center rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-xs">
+    <div className="flex h-[540px] items-center justify-center rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-xs">
       در حال بارگذاری نقشه جامع GIS ایران...
     </div>
   ),
@@ -36,12 +47,19 @@ export default function GisPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Layer toggles
+  // Layer toggles & map style
   const [showVillages, setShowVillages] = useState(true);
   const [showActiveProjects, setShowActiveProjects] = useState(true);
   const [showCompletedProjects, setShowCompletedProjects] = useState(true);
+  const [showZones, setShowZones] = useState(true);
   const [heatmapMode, setHeatmapMode] = useState(false);
   const [colorByCompany, setColorByCompany] = useState(false);
+  const [mapStyle, setMapStyle] = useState<MapStyleMode>("osm");
+
+  // Selection & flyTo state
+  const [selectedFeature, setSelectedFeature] = useState<GeoFeature | null>(null);
+  const [selectedZone, setSelectedZone] = useState<GeoZoneFeature | null>(null);
+  const [focusFeatureId, setFocusFeatureId] = useState<string | null>(null);
 
   // Filters
   const [provinceId, setProvinceId] = useState("");
@@ -72,6 +90,7 @@ export default function GisPage() {
       ]);
       setCollection(layerRes.data);
       setDensity(densityRes.data || []);
+      setFocusFeatureId(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در بارگذاری لایه‌های نقشه GIS.");
     } finally {
@@ -118,6 +137,11 @@ export default function GisPage() {
     });
   }, [collection, companyId, minProgress, maxProgress]);
 
+  const projectFeatures = useMemo(
+    () => filteredFeatures.filter((f) => f.properties.layer === "project"),
+    [filteredFeatures]
+  );
+
   async function handleCompare() {
     if (!provinceA || !provinceB) return;
     setComparing(true);
@@ -134,24 +158,60 @@ export default function GisPage() {
     }
   }
 
+  function handleFocusFeature(f: GeoFeature) {
+    const key = f.id || `${f.properties.layer}-${f.properties.entity_id || f.properties.id}`;
+    setSelectedZone(null);
+    setSelectedFeature(f);
+    setFocusFeatureId(key);
+  }
+
   return (
     <AppShell
       title="نقشه جامع و چندلایه GIS ایران"
-      subtitle="پراکندگی روستاها، پروژه‌های فعال/تکمیل‌شده، هیت‌مپ پیشرفت و تحلیل مقایسه‌ای استان‌ها"
+      subtitle="پراکندگی روستاها، زون‌های استانی، پروژه‌های فعال/تکمیل‌شده، هیت‌مپ پیشرفت و تحلیل مقایسه‌ای"
     >
       {error && <AlertBox variant="error">{error}</AlertBox>}
 
       <Card
-        title="کنترل لایه‌ها و فیلترهای مکانی"
+        title="کنترل لایه‌ها، سبک نقشه و فیلترهای مکانی"
         action={
-          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
-            <Layers className="h-3.5 w-3.5" />
-            {formatFaNumber(filteredFeatures.length)} عارضه مکانی فعال
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[11px] font-bold">
+              {([
+                ["osm", "معابر"],
+                ["topo", "توپوگرافی"],
+                ["dark", "شبانه"],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMapStyle(key)}
+                  className={`px-2.5 py-1.5 transition ${
+                    mapStyle === key ? "bg-sky-600 text-white" : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+              <Layers className="h-3.5 w-3.5" />
+              {formatFaNumber(filteredFeatures.length)} عارضه مکانی
+            </span>
+          </div>
         }
       >
         <div className="space-y-4">
           <div className="flex flex-wrap gap-4 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+              <input
+                type="checkbox"
+                checked={showZones}
+                onChange={(e) => setShowZones(e.target.checked)}
+                className="accent-sky-600"
+              />
+              پهنه‌ها و زون‌های استانی
+            </label>
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
               <input
                 type="checkbox"
@@ -186,7 +246,7 @@ export default function GisPage() {
                 onChange={(e) => setHeatmapMode(e.target.checked)}
                 className="accent-amber-600"
               />
-              نمای تراکم و هیت‌مپ پیشرفت
+              هیت‌مپ پیشرفت
             </label>
             <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
               <input
@@ -195,7 +255,7 @@ export default function GisPage() {
                 onChange={(e) => setColorByCompany(e.target.checked)}
                 className="accent-violet-600"
               />
-              پراکندگی فعالیت شرکت‌های تابعه
+              رنگ‌بندی بر اساس شرکت
             </label>
           </div>
 
@@ -273,21 +333,173 @@ export default function GisPage() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="flex h-[520px] items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              {loading ? (
+                <div className="flex h-[540px] items-center justify-center rounded-2xl border border-[var(--border-color)]">
+                  <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+                </div>
+              ) : (
+                <IranMap
+                  features={filteredFeatures}
+                  zones={collection?.zones || []}
+                  heightClass="h-[540px]"
+                  showVillages={showVillages}
+                  showActiveProjects={showActiveProjects}
+                  showCompletedProjects={showCompletedProjects}
+                  showZones={showZones}
+                  heatmapMode={heatmapMode}
+                  colorByCompany={colorByCompany}
+                  mapStyle={mapStyle}
+                  focusFeatureId={focusFeatureId}
+                  onSelectFeature={(f) => handleFocusFeature(f)}
+                  onSelectZone={(z) => {
+                    setSelectedFeature(null);
+                    setSelectedZone(z);
+                  }}
+                />
+              )}
             </div>
-          ) : (
-            <IranMap
-              features={filteredFeatures}
-              heightClass="h-[520px]"
-              showVillages={showVillages}
-              showActiveProjects={showActiveProjects}
-              showCompletedProjects={showCompletedProjects}
-              heatmapMode={heatmapMode}
-              colorByCompany={colorByCompany}
-            />
-          )}
+
+            {/* Interactive Feature Inspector & Quick Fly-To List */}
+            <div className="flex h-[540px] flex-col gap-3 lg:col-span-4">
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 text-xs shadow-xs">
+                {selectedFeature ? (
+                  <div className="animate-fade-up space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-sky-600">
+                        <Navigation className="h-3.5 w-3.5" />
+                        {selectedFeature.properties.code}
+                      </span>
+                      {selectedFeature.properties.layer === "project" && selectedFeature.properties.status && (
+                        <StatusBadge status={selectedFeature.properties.status} />
+                      )}
+                    </div>
+                    <div className="text-sm font-extrabold text-[var(--text-primary)]">
+                      {selectedFeature.properties.layer === "village"
+                        ? `روستای ${selectedFeature.properties.name}`
+                        : selectedFeature.properties.title}
+                    </div>
+                    {selectedFeature.properties.layer === "village" ? (
+                      <div className="space-y-1.5 text-[var(--text-secondary)]">
+                        <div>استان: <strong>{selectedFeature.properties.province_name}</strong></div>
+                        <div>
+                          امتیاز ترکیبی:{" "}
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            {formatFaNumber(selectedFeature.properties.composite_score, 1)}
+                          </strong>
+                        </div>
+                        <div>
+                          وضعیت انتخاب:{" "}
+                          <strong>
+                            {SELECTION_STATUS_LABELS[selectedFeature.properties.selection_status || ""] ||
+                              selectedFeature.properties.selection_status}
+                          </strong>
+                        </div>
+                        <div>
+                          وضعیت آب:{" "}
+                          <strong>
+                            {WATER_STATUS_LABELS[selectedFeature.properties.water_status || ""] ||
+                              selectedFeature.properties.water_status}
+                          </strong>
+                        </div>
+                        <Link
+                          href={`/villages/${selectedFeature.properties.entity_id}`}
+                          className="mt-2 inline-flex items-center gap-1 rounded-xl bg-teal-600 px-3 py-1.5 font-bold text-white hover:bg-teal-700"
+                        >
+                          باز کردن شناسنامه روستا <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 text-[var(--text-secondary)]">
+                        <div className="flex items-center gap-2">
+                          <SectorBadge sector={selectedFeature.properties.sector || "agriculture"} />
+                          <span>{selectedFeature.properties.company_name}</span>
+                        </div>
+                        <div>روستا: <strong>{selectedFeature.properties.village_name}</strong></div>
+                        <div>
+                          پیشرفت فیزیکی:{" "}
+                          <strong className="text-emerald-700 dark:text-emerald-400">
+                            {formatFaNumber(selectedFeature.properties.progress_pct, 1)}٪
+                          </strong>
+                        </div>
+                        {selectedFeature.properties.budget_rial !== undefined && (
+                          <div>بودجه مصوب: <strong>{formatRial(selectedFeature.properties.budget_rial)}</strong></div>
+                        )}
+                        <Link
+                          href={`/projects/${selectedFeature.properties.entity_id}`}
+                          className="mt-2 inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
+                        >
+                          مشاهده پرونده و مسیر بررسی <ExternalLink className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    )}
+                  </div>
+                ) : selectedZone ? (
+                  <div className="animate-fade-up space-y-2">
+                    <div className="flex items-center gap-1.5 text-sm font-extrabold text-sky-700 dark:text-sky-300">
+                      <Compass className="h-4 w-4" />
+                      پهنه استان {selectedZone.properties.province_name}
+                    </div>
+                    <div>تعداد روستاهای مجاز: <strong>{formatFaNumber(selectedZone.properties.villages_count)}</strong></div>
+                    <div>تعداد پروژه‌ها: <strong>{formatFaNumber(selectedZone.properties.projects_count)}</strong></div>
+                    <div>میانگین پیشرفت: <strong>{formatFaNumber(selectedZone.properties.avg_progress_pct, 1)}٪</strong></div>
+                    <button
+                      type="button"
+                      onClick={() => setProvinceId(String(selectedZone.properties.province_id))}
+                      className="mt-1 rounded-xl bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-700"
+                    >
+                      فیلتر نقشه به این استان
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1 text-[var(--text-secondary)]">
+                    <div className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
+                      <MapPin className="h-4 w-4 text-emerald-600" />
+                      راهنمای تعامل نقشه
+                    </div>
+                    <p>
+                      روی هر روستا، پروژه یا پهنه استانی روی نقشه یا فهرست زیر کلیک کنید تا با حرکت روان نقشه، جزئیات کامل آن نمایش داده شود.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 overflow-y-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3">
+                <div className="mb-2 text-xs font-bold text-[var(--text-secondary)]">
+                  پرش سریع روی پروژه‌های نقشه ({formatFaNumber(projectFeatures.length)})
+                </div>
+                <div className="space-y-2">
+                  {projectFeatures.map((pf) => {
+                    const key = pf.id || `project-${pf.properties.entity_id}`;
+                    const active = focusFeatureId === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => handleFocusFeature(pf)}
+                        className={`w-full rounded-xl border p-2.5 text-right text-xs transition ${
+                          active
+                            ? "border-sky-500 bg-sky-50/70 dark:bg-sky-950/40"
+                            : "border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-emerald-400"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold line-clamp-1">{pf.properties.title}</span>
+                          <span className="shrink-0 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                            {formatFaNumber(pf.properties.progress_pct, 0)}٪
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                          {pf.properties.village_name} • {pf.properties.company_name}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </Card>
 

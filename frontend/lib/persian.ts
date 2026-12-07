@@ -56,7 +56,7 @@ export const ROLE_LABELS: Record<string, string> = {
   company_ceo: "مدیرعامل شرکت تابعه",
   company_pm: "مدیر پروژه شرکت تابعه",
   provincial_rep: "نماینده استانی",
-  village_lead: "راهبر / دهیار روستا",
+  village_lead: "راهبر و کمربسته روستا",
   executor: "مجری میدانی پروژه",
   supervisor: "ناظر فنی و کیفیت",
   evaluator: "ارزیاب اثربخشی و پایداری",

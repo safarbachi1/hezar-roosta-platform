@@ -16,6 +16,7 @@ use App\Support\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class IamController extends Controller
 {
@@ -117,7 +118,13 @@ class IamController extends Controller
             return ApiResponse::error('FORBIDDEN_SCOPE', 'دسترسی مشاهده فهرست کاربران مجاز نیست.', [], 403);
         }
 
-        $query = User::query()->with(['roleAssignments.role', 'roleAssignments.company', 'roleAssignments.province']);
+        $query = User::query()->with([
+            'roleAssignments.role',
+            'roleAssignments.company',
+            'roleAssignments.province',
+            'roleAssignments.village:id,name,code',
+            'roleAssignments.project:id,code,title',
+        ]);
 
         if (! $scope->isHoldingWide() && ! empty($scope->companyIds)) {
             $companyIds = $scope->companyIds;
@@ -251,6 +258,159 @@ class IamController extends Controller
             'per_page' => $logs->perPage(),
             'total' => $logs->total(),
             'chain_integrity' => $chain,
+        ]);
+    }
+
+    public function updateUserStatus(Request $request, int $id): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'company_ceo'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'فقط مدیر کل هلدینگ یا مدیرعامل شرکت مجاز به تغییر وضعیت حساب است.', [], 403);
+        }
+
+        $target = User::findOrFail($id);
+        if ($target->id === $request->user()->id) {
+            return ApiResponse::error('INVALID_OPERATION', 'امکان غیرفعال‌سازی حساب کاربری خودتان وجود ندارد.', [], 422);
+        }
+
+        if (! $scope->isHoldingWide()) {
+            $targetCompanies = $target->roleAssignments()->where('is_active', true)->pluck('company_id')->filter()->all();
+            if (empty(array_intersect($targetCompanies, $scope->companyIds))) {
+                return ApiResponse::error('FORBIDDEN_SCOPE', 'کاربر انتخاب‌شده خارج از شرکت تحت مدیریت شماست.', [], 403);
+            }
+        }
+
+        $validated = $request->validate([
+            'is_active' => ['required', 'boolean'],
+        ]);
+
+        $target->update(['is_active' => $validated['is_active']]);
+
+        $revokedTokens = 0;
+        if (! $validated['is_active']) {
+            $revokedTokens = $target->tokens()->delete();
+        }
+
+        AuditLogger::log('user.status_changed', $request->user()->id, 'user', $target->id, [
+            'is_active' => $validated['is_active'],
+            'revoked_tokens' => $revokedTokens,
+        ], $request, 200);
+
+        return ApiResponse::success([
+            'user' => $target->fresh(),
+            'revoked_tokens' => $revokedTokens,
+        ]);
+    }
+
+    public function sessions(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $scope = AbacScope::forUser($user);
+        $currentTokenId = $user->currentAccessToken()?->id;
+
+        $query = PersonalAccessToken::query()
+            ->where('tokenable_type', User::class)
+            ->orderByDesc('last_used_at')
+            ->orderByDesc('id');
+
+        if ($scope->isHoldingWide()) {
+            // Holding Admin/Exec views all active sessions
+        } elseif ($scope->hasRole('company_ceo') && ! empty($scope->companyIds)) {
+            $companyUserIds = UserRoleAssignment::query()
+                ->whereIn('company_id', $scope->companyIds)
+                ->pluck('user_id')
+                ->unique()
+                ->all();
+            $query->whereIn('tokenable_id', array_unique(array_merge($companyUserIds, [$user->id])));
+        } else {
+            $query->where('tokenable_id', $user->id);
+        }
+
+        $tokens = $query->limit(100)->get();
+        $userMap = User::with(['roleAssignments' => fn ($q) => $q->where('is_active', true)->with('role:id,name,display_name')])
+            ->whereIn('id', $tokens->pluck('tokenable_id')->unique()->all())
+            ->get()
+            ->keyBy('id');
+
+        $items = $tokens->map(function (PersonalAccessToken $token) use ($userMap, $currentTokenId) {
+            $u = $userMap->get($token->tokenable_id);
+            return [
+                'id' => $token->id,
+                'user_id' => $token->tokenable_id,
+                'user_name' => $u?->name ?? 'نامشخص',
+                'user_email' => $u?->email,
+                'roles' => $u?->roleAssignments->pluck('role.name')->filter()->values()->all() ?? [],
+                'token_name' => $token->name,
+                'abilities' => $token->abilities,
+                'last_used_at' => $token->last_used_at?->toIso8601String(),
+                'created_at' => $token->created_at?->toIso8601String(),
+                'expires_at' => $token->expires_at?->toIso8601String(),
+                'is_current' => $currentTokenId !== null && (int) $token->id === (int) $currentTokenId,
+            ];
+        })->values();
+
+        return ApiResponse::success($items, ['total' => $items->count()]);
+    }
+
+    public function revokeSession(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $scope = AbacScope::forUser($user);
+        $token = PersonalAccessToken::findOrFail($id);
+
+        if ((int) $token->tokenable_id !== (int) $user->id && ! $scope->hasRole(['holding_admin', 'holding_exec', 'company_ceo'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'دسترسی ابطال این نشست وجود ندارد.', [], 403);
+        }
+
+        if ((int) $token->tokenable_id !== (int) $user->id && ! $scope->isHoldingWide()) {
+            $targetUser = User::find($token->tokenable_id);
+            $targetCompanies = $targetUser?->roleAssignments()->where('is_active', true)->pluck('company_id')->filter()->all() ?? [];
+            if (empty(array_intersect($targetCompanies, $scope->companyIds))) {
+                return ApiResponse::error('FORBIDDEN_SCOPE', 'ابطال نشست کاربر خارج از محدوده شرکت مجاز نیست.', [], 403);
+            }
+        }
+
+        $targetUserId = $token->tokenable_id;
+        $token->delete();
+
+        AuditLogger::log('security.session_revoked', $user->id, 'personal_access_token', $id, [
+            'target_user_id' => $targetUserId,
+        ], $request, 200);
+
+        return ApiResponse::success(['revoked' => true, 'session_id' => $id]);
+    }
+
+    public function securitySummary(Request $request): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec', 'company_ceo'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'دسترسی مشاهده داشبورد امنیتی مجاز نیست.', [], 403);
+        }
+
+        $chain = AuditLogger::verifyChain();
+        $totalUsers = User::count();
+        $activeUsers = User::where('is_active', true)->count();
+        $mfaUsers = User::where('mfa_enabled', true)->count();
+        $activeSessions = PersonalAccessToken::where('tokenable_type', User::class)->count();
+        $failedLogins = AuditLog::where('action', 'auth.login_failed')->where('created_at', '>=', now()->subDay())->count();
+        $scopeDenied = AuditLog::where('action', 'scope.denied')->where('created_at', '>=', now()->subDays(7))->count();
+        $recentSecurity = AuditLog::query()
+            ->with('user:id,name,email')
+            ->whereIn('action', ['auth.login_failed', 'auth.mfa_failed', 'scope.denied', 'security.session_revoked', 'user.status_changed', 'role.assigned'])
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get();
+
+        return ApiResponse::success([
+            'active_sessions_count' => $activeSessions,
+            'active_users_count' => $activeUsers,
+            'total_users_count' => $totalUsers,
+            'mfa_enabled_users' => $mfaUsers,
+            'mfa_coverage_pct' => $totalUsers > 0 ? round(($mfaUsers / $totalUsers) * 100, 1) : 0,
+            'failed_logins_24h' => $failedLogins,
+            'scope_denied_7d' => $scopeDenied,
+            'chain_integrity' => $chain,
+            'recent_security_events' => $recentSecurity,
         ]);
     }
 }

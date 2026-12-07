@@ -113,13 +113,13 @@ export function AppShell({
       },
       {
         href: "/support",
-        label: "پشتیبانی، تیکتینگ و اعلان‌ها",
+        label: "پیام‌رسانی، تیکتینگ و اعلان‌ها",
         icon: Headphones,
         visible: true,
       },
       {
         href: "/admin",
-        label: canSeeSyncOnly ? "تعارض‌های همگام‌سازی" : "حاکمیت، IAM و ممیزی",
+        label: canSeeSyncOnly ? "تعارض‌های همگام‌سازی" : "حاکمیت، امنیت، نشست‌ها و IAM",
         icon: ShieldCheck,
         visible: canSeeAdmin || canSeeSyncOnly,
       },

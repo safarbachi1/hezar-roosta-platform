@@ -3,7 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { GeoFeature } from "@/lib/types";
+import { GeoFeature, GeoZoneFeature } from "@/lib/types";
 import {
   formatFaNumber,
   formatRial,
@@ -16,30 +16,60 @@ import {
 
 const COMPANY_COLORS = ["#059669", "#d97706", "#0284c7", "#7c3aed", "#db2777"];
 
+export type MapStyleMode = "osm" | "topo" | "dark";
+
+const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string }> = {
+  osm: {
+    url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenStreetMap contributors",
+  },
+  topo: {
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    attribution: "&copy; OpenTopoMap (CC-BY-SA)",
+  },
+  dark: {
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    attribution: "&copy; OpenStreetMap &copy; CARTO",
+  },
+};
+
 export interface IranMapProps {
   features: GeoFeature[];
+  zones?: GeoZoneFeature[];
   heightClass?: string;
   showVillages?: boolean;
   showActiveProjects?: boolean;
   showCompletedProjects?: boolean;
+  showZones?: boolean;
   heatmapMode?: boolean;
   colorByCompany?: boolean;
+  mapStyle?: MapStyleMode;
+  focusFeatureId?: string | null;
   onSelectFeature?: (feature: GeoFeature) => void;
+  onSelectZone?: (zone: GeoZoneFeature) => void;
 }
 
 export default function IranMap({
   features,
+  zones = [],
   heightClass = "h-[460px]",
   showVillages = true,
   showActiveProjects = true,
   showCompletedProjects = true,
+  showZones = true,
   heatmapMode = false,
   colorByCompany = false,
+  mapStyle = "osm",
+  focusFeatureId = null,
   onSelectFeature,
+  onSelectZone,
 }: IranMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const zoneGroupRef = useRef<L.LayerGroup | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const markerMapRef = useRef<Map<string, { layer: L.Layer; lat: number; lng: number }>>(new Map());
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -55,28 +85,100 @@ export default function IranMap({
       markerZoomAnimation: false,
     });
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
+    const tile = L.tileLayer(TILE_LAYERS.osm.url, {
+      attribution: TILE_LAYERS.osm.attribution,
       maxZoom: 18,
     }).addTo(map);
 
+    const zoneGroup = L.layerGroup().addTo(map);
     const group = L.layerGroup().addTo(map);
+    const markerMap = markerMapRef.current;
+
     mapRef.current = map;
+    tileLayerRef.current = tile;
+    zoneGroupRef.current = zoneGroup;
     layerGroupRef.current = group;
 
     return () => {
       try {
         map.stop();
+        zoneGroup.clearLayers();
         group.clearLayers();
         map.remove();
       } catch {
         // Ignore teardown race during fast route transitions
       }
       mapRef.current = null;
+      tileLayerRef.current = null;
+      zoneGroupRef.current = null;
       layerGroupRef.current = null;
+      markerMap.clear();
     };
   }, []);
 
+  // Switch tile style without recreating map
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !containerRef.current?.isConnected) return;
+    const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.osm;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: 18,
+    }).addTo(map);
+    tileLayerRef.current.bringToBack();
+  }, [mapStyle]);
+
+  // Render Province Regional Polygons
+  useEffect(() => {
+    const map = mapRef.current;
+    const zoneGroup = zoneGroupRef.current;
+    if (!map || !zoneGroup || !containerRef.current?.isConnected) return;
+
+    zoneGroup.clearLayers();
+    if (!showZones || zones.length === 0) return;
+
+    zones.forEach((z) => {
+      const ring = z.geometry?.coordinates?.[0];
+      if (!ring || ring.length < 3) return;
+      const latLngs: L.LatLngExpression[] = ring.map(([lng, lat]) => [lat, lng]);
+      const pCount = z.properties.projects_count || 0;
+      const fillColor = pCount >= 2 ? "#0284c7" : pCount === 1 ? "#059669" : "#64748b";
+
+      const poly = L.polygon(latLngs, {
+        color: fillColor,
+        weight: 1.5,
+        opacity: 0.55,
+        fillColor,
+        fillOpacity: pCount > 0 ? 0.14 : 0.06,
+        dashArray: "5 5",
+      });
+
+      poly.bindTooltip(
+        `<div style="font-family:Vazirmatn,Tahoma,sans-serif;direction:rtl;text-align:right;">
+          <div style="font-weight:800;font-size:12px;">منطقه استان ${z.properties.province_name}</div>
+          <div style="font-size:11px;color:#475569;">روستاها: ${formatFaNumber(z.properties.villages_count)} • طرح‌ها: ${formatFaNumber(z.properties.projects_count)} • میانگین پیشرفت: ${formatFaNumber(z.properties.avg_progress_pct, 1)}٪</div>
+        </div>`,
+        { sticky: true }
+      );
+
+      poly.on("mouseover", () => {
+        poly.setStyle({ fillOpacity: 0.28, weight: 2.5 });
+      });
+      poly.on("mouseout", () => {
+        poly.setStyle({ fillOpacity: pCount > 0 ? 0.14 : 0.06, weight: 1.5 });
+      });
+      if (onSelectZone) {
+        poly.on("click", () => onSelectZone(z));
+      }
+
+      poly.addTo(zoneGroup);
+    });
+  }, [zones, showZones, onSelectZone]);
+
+  // Render Village & Project Markers
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
@@ -85,9 +187,10 @@ export default function IranMap({
     try {
       map.stop();
     } catch {
-      // ignore if map is not animating
+      // ignore
     }
     group.clearLayers();
+    markerMapRef.current.clear();
 
     const boundsPoints: L.LatLngExpression[] = [];
 
@@ -98,14 +201,16 @@ export default function IranMap({
       const props = feature.properties;
       const isVillage = props.layer === "village";
       const isCompleted = props.status === "completed";
+      const isInProgress = props.status === "in_progress";
+      const featureKey = feature.id || `${props.layer}-${props.entity_id || props.id}`;
+      const isFocused = focusFeatureId !== null && focusFeatureId === featureKey;
 
       if (isVillage && !showVillages) return;
       if (!isVillage && isCompleted && !showCompletedProjects) return;
       if (!isVillage && !isCompleted && !showActiveProjects) return;
 
-      // Slight deterministic offset for projects so they don't completely overlap their host village marker
-      const renderLat = isVillage ? lat : lat + 0.04;
-      const renderLng = isVillage ? lng : lng + 0.04;
+      const renderLat = isVillage ? lat : lat + 0.045;
+      const renderLng = isVillage ? lng : lng + 0.045;
 
       const sectorKey = (isVillage ? props.primary_sector : props.sector) || "agriculture";
       const companyIdx = props.company_id ? props.company_id % COMPANY_COLORS.length : 0;
@@ -118,21 +223,42 @@ export default function IranMap({
         ? "#10b981"
         : SECTOR_COLORS[sectorKey] || "#0284c7";
 
-      const radius = heatmapMode
-        ? isVillage
-          ? Math.max(10, Math.min(26, ((props.composite_score || 50) / 100) * 26))
-          : Math.max(10, Math.min(28, ((props.progress_pct || 25) / 100) * 28))
-        : isVillage
-        ? 7
-        : 9;
+      let marker: L.Layer;
 
-      const marker = L.circleMarker([renderLat, renderLng], {
-        radius,
-        color: isVillage ? "#ffffff" : "#0f172a",
-        weight: isVillage ? 2 : 1.5,
-        fillColor,
-        fillOpacity: heatmapMode ? 0.45 : 0.88,
-      });
+      if (heatmapMode) {
+        const radius = isVillage
+          ? Math.max(10, Math.min(26, ((props.composite_score || 50) / 100) * 26))
+          : Math.max(12, Math.min(30, ((props.progress_pct || 25) / 100) * 30));
+        marker = L.circleMarker([renderLat, renderLng], {
+          radius,
+          color: isFocused ? "#f43f5e" : isVillage ? "#ffffff" : "#0f172a",
+          weight: isFocused ? 3 : 1.5,
+          fillColor,
+          fillOpacity: 0.48,
+        });
+      } else {
+        const size = isFocused ? 22 : isVillage ? 14 : 18;
+        const shouldPulse = isFocused || isInProgress;
+        const iconHtml = `
+          <div class="hr-map-marker-wrap" style="width:${size}px;height:${size}px;">
+            ${
+              shouldPulse
+                ? `<span class="hr-map-pulse" style="background:${isFocused ? "#f43f5e" : fillColor};"></span>`
+                : ""
+            }
+            <span class="hr-map-core" style="width:${size}px;height:${size}px;background:${fillColor};${
+          isFocused ? "border:3px solid #fef08a;" : ""
+        }"></span>
+          </div>
+        `;
+        const divIcon = L.divIcon({
+          className: "",
+          html: iconHtml,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+        });
+        marker = L.marker([renderLat, renderLng], { icon: divIcon });
+      }
 
       const title = isVillage ? props.name : props.title;
       const subtitle = isVillage
@@ -178,7 +304,7 @@ export default function IranMap({
         : "";
 
       marker.bindPopup(
-        `<div style="min-width:200px;font-family:Vazirmatn,Tahoma,sans-serif;">
+        `<div style="min-width:210px;font-family:Vazirmatn,Tahoma,sans-serif;">
           <div style="font-size:11px;color:#64748b;">${isVillage ? "شناسنامه روستا" : "پروژه اقتصادی"} (${
             props.code || ""
           })</div>
@@ -189,25 +315,60 @@ export default function IranMap({
         </div>`
       );
 
-      if (onSelectFeature) {
-        marker.on("click", () => onSelectFeature(feature));
-      }
+      marker.on("click", () => {
+        try {
+          if (containerRef.current?.isConnected) {
+            map.flyTo([renderLat, renderLng], Math.max(map.getZoom(), 7), { duration: 0.75 });
+          }
+        } catch {
+          // ignore
+        }
+        if (onSelectFeature) {
+          onSelectFeature(feature);
+        }
+      });
 
       marker.addTo(group);
+      markerMapRef.current.set(featureKey, { layer: marker, lat: renderLat, lng: renderLng });
       boundsPoints.push([renderLat, renderLng]);
     });
 
-    if (boundsPoints.length > 0 && containerRef.current?.isConnected) {
+    if (!focusFeatureId && boundsPoints.length > 0 && containerRef.current?.isConnected) {
       const bounds = L.latLngBounds(boundsPoints);
       if (bounds.isValid()) {
         try {
-          map.fitBounds(bounds, { padding: [32, 32], maxZoom: 7, animate: false });
+          map.fitBounds(bounds, { padding: [36, 36], maxZoom: 7, animate: false });
         } catch {
-          // Ignore fitBounds if container size is zero during layout transition
+          // ignore
         }
       }
     }
-  }, [features, showVillages, showActiveProjects, showCompletedProjects, heatmapMode, colorByCompany, onSelectFeature]);
+  }, [
+    features,
+    showVillages,
+    showActiveProjects,
+    showCompletedProjects,
+    heatmapMode,
+    colorByCompany,
+    focusFeatureId,
+    onSelectFeature,
+  ]);
+
+  // Smooth flyTo when external card/list selects a feature
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusFeatureId || !containerRef.current?.isConnected) return;
+    const entry = markerMapRef.current.get(focusFeatureId);
+    if (!entry) return;
+    try {
+      map.flyTo([entry.lat, entry.lng], 8, { duration: 0.85 });
+      if ("openPopup" in entry.layer && typeof entry.layer.openPopup === "function") {
+        entry.layer.openPopup();
+      }
+    } catch {
+      // ignore
+    }
+  }, [focusFeatureId]);
 
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900">
@@ -223,7 +384,7 @@ export default function IranMap({
           <span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> دامپروری
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-sky-600" /> شیلات
+          <span className="h-2.5 w-2.5 rounded-full bg-sky-600 animate-pulse" /> شیلات / فعال
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-violet-600" /> گردشگری

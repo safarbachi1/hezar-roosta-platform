@@ -18,6 +18,7 @@ use App\Modules\Projects\Models\ProjectMilestone;
 use App\Modules\Projects\Models\ProjectReport;
 use App\Modules\Projects\Models\ProjectStatusHistory;
 use App\Modules\PublicPortal\Models\PublicFeedback;
+use App\Modules\Support\Models\InternalMessage;
 use App\Modules\Support\Models\NotificationItem;
 use App\Modules\Support\Models\Ticket;
 use App\Modules\Support\Models\TicketMessage;
@@ -588,6 +589,40 @@ class DatabaseSeeder extends Seeder
             'public_response' => 'از همراهی اهالی محترم بندر کیاشهر سپاسگزاریم. فاز توسعه فرآوری در دستور کار است.',
             'internal_notes' => 'یادداشت داخلی محرمانه پشتیبانی: بدون مشکل',
             'ai_analysis_json' => ['sentiment' => 'positive', 'urgency' => 'normal', 'suggested_sector' => 'fisheries'],
+            'is_demo' => true,
+        ]);
+
+        // 11.5 Internal Messages & Announcements
+        InternalMessage::create([
+            'sender_id' => $users['holding_exec']->id,
+            'recipient_id' => null,
+            'target_role' => 'village_lead',
+            'subject' => 'ابلاغیه پایش میدانی زمستانه کمربسته‌های روستا',
+            'body' => 'تمامی کمربسته‌ها و راهبران روستا موظفند گزارش آمادگی زیرساخت و نظر اهالی را تا پایان هفته در پرونده روستا ثبت نمایند.',
+            'priority' => 'high',
+            'is_broadcast' => true,
+            'is_demo' => true,
+        ]);
+
+        InternalMessage::create([
+            'sender_id' => $users['village_lead']->id,
+            'recipient_id' => $users['supervisor']->id,
+            'village_id' => $villages['VIL-GIL-01']->id,
+            'subject' => 'هماهنگی بازدید میدانی اقامتگاه‌های بوم‌گردی ماسوله',
+            'body' => 'پرونده بوم‌گردی ماسوله بررسی شد و آمادگی تعاونی محلی کامل است. لطفاً زمان بازدید ناظر را هماهنگ فرمایید.',
+            'priority' => 'normal',
+            'is_broadcast' => false,
+            'is_demo' => true,
+        ]);
+
+        InternalMessage::create([
+            'sender_id' => $users['supervisor']->id,
+            'recipient_id' => $users['company_pm_agri']->id,
+            'project_id' => $p1->id,
+            'subject' => 'پیگیری رفع مغایرت پروژه قلات',
+            'body' => 'لطفاً مستندات کالیبراسیون سیستم آبیاری قطره‌ای در گزارش فاز دوم بارگذاری شود.',
+            'priority' => 'urgent',
+            'is_broadcast' => false,
             'is_demo' => true,
         ]);
 

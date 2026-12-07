@@ -12,6 +12,7 @@ use App\Modules\Projects\Controllers\ProjectController;
 use App\Modules\Projects\Controllers\ReportController;
 use App\Modules\PublicPortal\Controllers\PublicPortalController;
 use App\Modules\Reporting\Controllers\ReportingController;
+use App\Modules\Support\Controllers\InternalMessageController;
 use App\Modules\Support\Controllers\NotificationController;
 use App\Modules\Support\Controllers\TicketController;
 use App\Modules\Sync\Controllers\SyncController;
@@ -67,7 +68,11 @@ Route::prefix('v1')->group(function () {
             Route::put('/roles/{id}', [IamController::class, 'updateRole'])->whereNumber('id');
             Route::get('/users', [IamController::class, 'users']);
             Route::post('/users', [IamController::class, 'storeUser']);
+            Route::patch('/users/{id}/status', [IamController::class, 'updateUserStatus'])->whereNumber('id');
             Route::put('/users/{id}/assignments', [IamController::class, 'updateAssignments'])->whereNumber('id');
+            Route::get('/sessions', [IamController::class, 'sessions']);
+            Route::delete('/sessions/{id}', [IamController::class, 'revokeSession'])->whereNumber('id');
+            Route::get('/security-summary', [IamController::class, 'securitySummary']);
             Route::get('/audit-logs', [IamController::class, 'auditLogs']);
         });
 
@@ -128,6 +133,13 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
+        Route::post('/notifications/broadcast', [NotificationController::class, 'broadcast']);
+
+        // Internal Messaging
+        Route::get('/messages/recipients', [InternalMessageController::class, 'recipients']);
+        Route::get('/messages', [InternalMessageController::class, 'index']);
+        Route::post('/messages', [InternalMessageController::class, 'store']);
+        Route::post('/messages/{id}/read', [InternalMessageController::class, 'markRead'])->whereNumber('id');
 
         // Offline Mobile Sync
         Route::prefix('sync')->group(function () {

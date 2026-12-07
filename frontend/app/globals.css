@@ -73,6 +73,58 @@ body {
   margin: 10px 14px;
 }
 
+/* Subtle UI motion & GIS animated markers */
+@keyframes hrFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hrPulseRing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.05);
+    opacity: 0;
+  }
+}
+
+.animate-fade-up {
+  animation: hrFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hr-map-marker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hr-map-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  animation: hrPulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.hr-map-core {
+  position: relative;
+  border-radius: 9999px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+}
+
 /* Print Stylesheet for Executive Reports */
 @media print {
   body {

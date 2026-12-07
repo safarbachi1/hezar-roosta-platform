@@ -1,16 +1,21 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowUpLeft,
   Briefcase,
   CheckCircle2,
   Download,
   Headphones,
   Loader2,
+  Mail,
+  Map as MapIcon,
   MapPin,
   Printer,
+  ShieldCheck,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -26,17 +31,45 @@ import {
   formatFaNumber,
   formatRial,
 } from "@/lib/persian";
-import { DashboardData, EffectivenessSummary, NotificationItem } from "@/lib/types";
+import {
+  DashboardData,
+  EffectivenessSummary,
+  GeoFeatureCollection,
+  GisDensityRow,
+  InternalMessage,
+  NotificationItem,
+} from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox } from "@/components/ui/Badge";
 import { Card, StatCard } from "@/components/ui/Card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/Charts";
+
+const IranMap = dynamic(() => import("@/components/gis/IranMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[320px] items-center justify-center rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] text-xs">
+      در حال بارگذاری نقشه زنده...
+    </div>
+  ),
+});
+
+const PIPELINE_STAGES = [
+  { key: "draft", label: "پیش‌نویس", color: "bg-slate-500" },
+  { key: "submitted", label: "ارسال‌شده", color: "bg-sky-500" },
+  { key: "under_review", label: "در دست بررسی", color: "bg-indigo-500" },
+  { key: "approved", label: "مصوب", color: "bg-teal-500" },
+  { key: "in_progress", label: "در حال اجرا", color: "bg-amber-500" },
+  { key: "completed", label: "تکمیل‌شده", color: "bg-emerald-600" },
+];
 
 export default function DashboardPage() {
   const { user, roles, hasRole } = useAuth();
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [effSummary, setEffSummary] = useState<EffectivenessSummary | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [messages, setMessages] = useState<InternalMessage[]>([]);
+  const [gisCollection, setGisCollection] = useState<GeoFeatureCollection | null>(null);
+  const [density, setDensity] = useState<GisDensityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -45,14 +78,20 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [dashRes, effRes, notifRes] = await Promise.all([
+      const [dashRes, effRes, notifRes, msgRes, gisRes, denRes] = await Promise.all([
         apiFetch<DashboardData>("/reports/dashboard"),
         apiFetch<EffectivenessSummary>("/analytics/effectiveness-summary"),
-        apiFetch<NotificationItem[]>("/notifications?per_page=8"),
+        apiFetch<NotificationItem[]>("/notifications?per_page=6"),
+        apiFetch<InternalMessage[]>("/messages?box=inbox&per_page=5"),
+        apiFetch<GeoFeatureCollection>("/gis/layers"),
+        apiFetch<GisDensityRow[]>("/gis/analytics/density"),
       ]);
       setDashboard(dashRes.data);
       setEffSummary(effRes.data);
       setNotifications(notifRes.data || []);
+      setMessages(msgRes.data || []);
+      setGisCollection(gisRes.data);
+      setDensity(denRes.data || []);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در دریافت داده‌های داشبورد.");
     } finally {
@@ -81,25 +120,25 @@ export default function DashboardPage() {
 
   const roleGuidance = (() => {
     if (hasRole(["holding_admin", "holding_exec"])) {
-      return "نمای راهبردی کل هلدینگ: پایش تجمیعی ۴ شرکت تابعه، تصویب طرح‌های بالای سقف بودجه، بررسی گزارش ممیزی تغییرناپذیر و ارزیابی اثربخشی.";
+      return "مرکز فرماندهی کل هلدینگ: رصد یکپارچه ۴ شرکت تابعه، تصویب طرح‌های کلان، کنترل امنیت و نشست‌ها، و پایش خوداتکایی روستاها.";
     }
     if (hasRole(["company_ceo", "company_pm"])) {
-      return "نمای مدیریتی شرکت تابعه: مدیریت پیشنهاد طرح‌ها، انتساب مجریان و نقاط عطف، و پیگیری پیشرفت پروژه‌های حوزه تخصصی شرکت.";
+      return "نمای مدیریتی شرکت تابعه: راهبری پیشنهاد طرح‌ها، انتساب مجریان و نقاط عطف، و پیگیری پیشرفت فیزیکی و مالی.";
     }
     if (hasRole("supervisor")) {
-      return "نمای نظارت فنی و کیفیت (QA): بازرسی گزارش‌های میدانی، ثبت مغایرت‌ها با مهلت اقدام، و پایش انطباق پیشرفت واقعی با بودجه.";
+      return "نمای نظارت فنی و کیفیت (QA): بازرسی گزارش‌های میدانی، ثبت مغایرت‌ها با مهلت اقدام، و کنترل انطباق.";
     }
     if (hasRole("executor")) {
-      return "نمای اجرای میدانی: ثبت گزارش‌های روزانه/دوره‌ای به همراه موقعیت GPS و مستندات، و پیگیری رفع مغایرت‌های محول‌شده.";
+      return "نمای اجرای میدانی: ثبت گزارش‌های روزانه/دوره‌ای با موقعیت GPS و مستندات و رفع مغایرت‌ها.";
     }
     if (hasRole(["provincial_rep", "village_lead"])) {
-      return "نمای استانی و راهبری محلی: پایش شناسنامه روستاهای تحت پوشش، ثبت نظرات محلی و رصد طرح‌های در حال اجرا.";
+      return "میز کار راهبر و کمربسته روستا / نماینده استان: بررسی شناسنامه روستاها، ثبت نظرات محلی، ارتباط با ناظران و رصد پروژه‌های روستا.";
     }
     if (hasRole("evaluator")) {
-      return "نمای ارزیابی اثربخشی و خوداتکایی پایدار: مقایسه خط مبنا با برونداد واقعی، اشتغال‌زایی و میزان کاهش وابستگی بیرونی.";
+      return "نمای ارزیابی اثربخشی و پایداری: مقایسه خط مبنا با پیامد واقعی، اشتغال‌زایی و کاهش وابستگی بیرونی.";
     }
     if (hasRole("support_agent")) {
-      return "نمای مرکز پشتیبانی و SLA: مدیریت صف تیکت‌ها، پایش مهلت‌های پاسخ‌گویی (SLA) و رسیدگی به اعلانات.";
+      return "نمای مرکز ارتباطات و پشتیبانی: مدیریت تیکت‌ها، پایش SLA، پیام‌رسانی داخلی و اعلانات.";
     }
     return "نمای خلاصه وضعیت عملیات در محدوده دسترسی شما.";
   })();
@@ -120,9 +159,11 @@ export default function DashboardPage() {
     value: Number(count),
   }));
 
+  const isExecutive = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
+
   return (
     <AppShell
-      title="داشبورد جامع و شاخص‌های کلیدی عملکرد"
+      title="داشبورد فرماندهی و شاخص‌های کلیدی عملکرد"
       subtitle={`نقش فعال: ${roles.map((r) => ROLE_LABELS[r] || r).join(" / ")}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -164,9 +205,37 @@ export default function DashboardPage() {
         </div>
       }
     >
-      <AlertBox variant="info" title="تمرکز نقش شما در سامانه">
-        {roleGuidance}
-      </AlertBox>
+      {/* Executive Role Banner + Quick Actions */}
+      <div className="animate-fade-up flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-500/20 bg-gradient-to-l from-emerald-50 via-[var(--bg-surface)] to-sky-50 p-4 dark:from-emerald-950/30 dark:via-[var(--bg-surface)] dark:to-sky-950/30">
+        <div className="space-y-1">
+          <div className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300">تمرکز نقش شما در سامانه</div>
+          <p className="text-xs text-[var(--text-secondary)]">{roleGuidance}</p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <Link
+            href="/projects"
+            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+          >
+            مدیریت پرونده‌ها <ArrowUpLeft className="h-3.5 w-3.5" />
+          </Link>
+          <Link
+            href="/gis"
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 font-bold hover:bg-[var(--bg-subtle)]"
+          >
+            <MapIcon className="h-3.5 w-3.5 text-sky-600" />
+            نقشه GIS
+          </Link>
+          {isExecutive && (
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-1.5 font-bold hover:bg-[var(--bg-subtle)]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
+              امنیت و دسترسی‌ها
+            </Link>
+          )}
+        </div>
+      </div>
 
       {error && <AlertBox variant="error">{error}</AlertBox>}
 
@@ -230,6 +299,102 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Graphical Lifecycle Pipeline Funnel */}
+      <Card
+        title="قیف گرافیکی چرخه بررسی و اجرای پرونده‌ها"
+        subtitle="پراکندگی تعداد طرح‌ها در هر مرحله از مسیر پیشنهاد تا تحویل نهایی"
+        action={
+          <Link href="/projects" className="text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-400">
+            مشاهده همه پرونده‌ها
+          </Link>
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          {PIPELINE_STAGES.map((st, idx) => {
+            const count = Number(dashboard?.projects_by_status?.[st.key] || 0);
+            const total = Math.max(1, Number(dashboard?.projects_count || 1));
+            const pct = Math.round((count / total) * 100);
+            return (
+              <Link
+                key={st.key}
+                href="/projects"
+                className="group rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5 transition hover:-translate-y-0.5 hover:border-emerald-400"
+              >
+                <div className="flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+                  <span>گام {formatFaNumber(idx + 1)}</span>
+                  <span className={`h-2.5 w-2.5 rounded-full ${st.color}`} />
+                </div>
+                <div className="mt-1.5 text-xs font-extrabold text-[var(--text-primary)]">{st.label}</div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="text-xl font-black text-[var(--text-primary)]">{formatFaNumber(count)}</span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">{formatFaNumber(pct)}٪</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                  <div className={`h-full rounded-full ${st.color}`} style={{ width: `${pct}%` }} />
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Live Mini GIS Map + Provincial Leaderboard */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <Card
+            title="نمای زنده جغرافیایی عملیات (GIS)"
+            subtitle="پهنه‌های استانی و موقعیت طرح‌های در محدوده مجاز شما"
+            action={
+              <Link href="/gis" className="text-xs font-bold text-sky-700 hover:underline dark:text-sky-400">
+                ورود به نقشه تمام‌صفحه
+              </Link>
+            }
+          >
+            {gisCollection ? (
+              <IranMap
+                features={gisCollection.features || []}
+                zones={gisCollection.zones || []}
+                heightClass="h-[320px]"
+                showZones
+              />
+            ) : (
+              <div className="flex h-[320px] items-center justify-center text-xs text-[var(--text-secondary)]">
+                در حال بارگذاری نقشه...
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <div className="lg:col-span-5">
+          <Card
+            title="عملکرد استان‌ها و امتیاز روستاها"
+            subtitle="تعداد طرح‌ها و میانگین امتیاز ترکیبی روستاهای استان"
+          >
+            <div className="space-y-2.5">
+              {density.slice(0, 6).map((row) => (
+                <div
+                  key={row.province_id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <div className="font-extrabold text-[var(--text-primary)]">استان {row.province_name}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      {formatFaNumber(row.villages_count)} روستا • میانگین امتیاز:{" "}
+                      <strong className="text-emerald-700 dark:text-emerald-400">
+                        {formatFaNumber(row.avg_composite_score, 1)}
+                      </strong>
+                    </div>
+                  </div>
+                  <span className="rounded-xl bg-sky-50 px-2.5 py-1 font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                    {formatFaNumber(row.projects_count)} طرح
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+
       {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="توزیع پروژه‌ها بر اساس وضعیت چرخه عمر" subtitle="داده‌های تجمیعی در محدوده ABAC شما">
@@ -245,84 +410,123 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* Effectiveness & Notifications */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card
-          title="خلاصه اثربخشی و خوداتکایی پایدار"
-          subtitle="مقایسه بروندادها، اشتغال و وابستگی بیرونی"
-          action={
-            <Link href="/effectiveness" className="text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-400">
-              مشاهده جزئیات
-            </Link>
-          }
-        >
-          {effSummary ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
-                  <div className="text-[var(--text-secondary)]">طرح‌های ارزیابی‌شده</div>
-                  <div className="mt-1 text-lg font-extrabold">{formatFaNumber(effSummary.evaluated_projects)}</div>
-                </div>
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
-                  <div className="text-[var(--text-secondary)]">اشتغال ایجادشده</div>
-                  <div className="mt-1 text-lg font-extrabold text-emerald-600">
-                    {formatFaNumber(effSummary.total_jobs_created)} نفر
+      {/* Effectiveness + Messages + Notifications */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <Card
+            title="خلاصه اثربخشی و خوداتکایی پایدار"
+            subtitle="مقایسه بروندادها، اشتغال و وابستگی بیرونی"
+            action={
+              <Link href="/effectiveness" className="text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-400">
+                مشاهده جزئیات
+              </Link>
+            }
+          >
+            {effSummary ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
+                    <div className="text-[var(--text-secondary)]">طرح‌های ارزیابی‌شده</div>
+                    <div className="mt-1 text-lg font-extrabold">{formatFaNumber(effSummary.evaluated_projects)}</div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
+                    <div className="text-[var(--text-secondary)]">اشتغال ایجادشده</div>
+                    <div className="mt-1 text-lg font-extrabold text-emerald-600">
+                      {formatFaNumber(effSummary.total_jobs_created)} نفر
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
+                    <div className="text-[var(--text-secondary)]">رشد درآمد خانوار</div>
+                    <div className="mt-1 text-lg font-extrabold text-sky-600">
+                      {formatFaNumber(effSummary.avg_income_growth_pct, 1)}٪
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
+                    <div className="text-[var(--text-secondary)]">وابستگی بیرونی</div>
+                    <div className="mt-1 text-lg font-extrabold text-amber-600">
+                      {formatFaNumber(effSummary.avg_external_dependency_pct, 1)}٪
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
-                  <div className="text-[var(--text-secondary)]">رشد درآمد خانوار</div>
-                  <div className="mt-1 text-lg font-extrabold text-sky-600">
-                    {formatFaNumber(effSummary.avg_income_growth_pct, 1)}٪
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-3 text-center">
-                  <div className="text-[var(--text-secondary)]">وابستگی بیرونی</div>
-                  <div className="mt-1 text-lg font-extrabold text-amber-600">
-                    {formatFaNumber(effSummary.avg_external_dependency_pct, 1)}٪
-                  </div>
-                </div>
+                <HorizontalBarChart data={verdictChartData} unit="پروژه" />
               </div>
-              <HorizontalBarChart data={verdictChartData} unit="پروژه" />
-            </div>
-          ) : (
-            <p className="text-xs text-[var(--text-secondary)]">در حال بارگذاری...</p>
-          )}
-        </Card>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)]">در حال بارگذاری...</p>
+            )}
+          </Card>
+        </div>
 
-        <Card
-          title="آخرین اعلان‌ها و وظایف SLA"
-          subtitle="رویدادهای مرتبط با ارجاع تیکت، مغایرت و بازرسی"
-          action={
-            <Link href="/support" className="text-xs font-bold text-sky-700 hover:underline dark:text-sky-400">
-              مرکز پشتیبانی
-            </Link>
-          }
-        >
-          {notifications.length === 0 ? (
-            <p className="py-8 text-center text-xs text-[var(--text-secondary)]">اعلان جدیدی برای شما ثبت نشده است.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`rounded-xl border p-3 text-xs ${
-                    n.status === "unread"
-                      ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
-                      : "border-[var(--border-color)] bg-[var(--bg-canvas)]"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[var(--text-primary)]">{n.title}</span>
-                    <span className="text-[11px] text-[var(--text-secondary)]">
-                      {formatFaDate(n.created_at, true)}
-                    </span>
+        <div className="lg:col-span-4">
+          <Card
+            title="آخرین پیام‌های داخلی"
+            subtitle="ارتباط مستقیم با ناظران و کمربسته‌ها"
+            action={
+              <Link href="/support" className="text-xs font-bold text-indigo-600 hover:underline">
+                صندوق پیام
+              </Link>
+            }
+          >
+            {messages.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[var(--text-secondary)]">پیامی در صندوق دریافت موجود نیست.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 font-bold text-[var(--text-primary)]">
+                        <Mail className="h-3.5 w-3.5 text-indigo-500" />
+                        {m.subject}
+                      </span>
+                      {m.is_broadcast && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                          اطلاعیه
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-[var(--text-secondary)]">{m.body}</p>
+                    <div className="mt-1.5 text-[10px] text-[var(--text-secondary)]">
+                      از: {m.sender?.name} • {formatFaDate(m.created_at, true)}
+                    </div>
                   </div>
-                  <p className="mt-1 text-[var(--text-secondary)]">{n.body}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        <div className="lg:col-span-3">
+          <Card
+            title="اعلان‌های سیستم"
+            action={
+              <Link href="/support" className="text-xs font-bold text-sky-700 hover:underline dark:text-sky-400">
+                همه
+              </Link>
+            }
+          >
+            {notifications.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[var(--text-secondary)]">اعلان جدیدی نیست.</p>
+            ) : (
+              <div className="space-y-2">
+                {notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className={`rounded-xl border p-2.5 text-xs ${
+                      n.status === "unread"
+                        ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
+                        : "border-[var(--border-color)] bg-[var(--bg-canvas)]"
+                    }`}
+                  >
+                    <div className="font-bold text-[var(--text-primary)]">{n.title}</div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-secondary)]">{n.body}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </AppShell>
   );

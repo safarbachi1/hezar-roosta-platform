@@ -82,7 +82,9 @@ export interface RoleAssignment {
   province_name?: string | null;
   province?: Province | null;
   village_id?: number | null;
+  village?: { id: number; name: string; code: string } | null;
   project_id?: number | null;
+  project?: { id: number; code: string; title: string } | null;
   delegated_by?: number | null;
   delegation_reason?: string | null;
   valid_from?: string | null;
@@ -530,9 +532,30 @@ export interface GeoFeature {
   properties: GeoFeatureProperties;
 }
 
+export interface GeoZoneProperties {
+  layer: "province_zone";
+  province_id: number;
+  province_code: string;
+  province_name: string;
+  villages_count: number;
+  projects_count: number;
+  avg_progress_pct: number;
+}
+
+export interface GeoZoneFeature {
+  type: "Feature";
+  id?: string;
+  geometry: {
+    type: "Polygon";
+    coordinates: number[][][];
+  };
+  properties: GeoZoneProperties;
+}
+
 export interface GeoFeatureCollection {
   type: "FeatureCollection";
   features: GeoFeature[];
+  zones?: GeoZoneFeature[];
 }
 
 export interface PublicOverview {
@@ -572,9 +595,65 @@ export interface PublicProject {
   company_name?: string | null;
   village_id: number;
   village_name?: string | null;
+  province_id?: number | null;
   province_name?: string | null;
+  lat?: number | null;
+  lng?: number | null;
   start_date?: string | null;
   end_date?: string | null;
+  is_demo: boolean;
+}
+
+export interface ActiveSession {
+  id: number;
+  user_id: number;
+  user_name: string;
+  user_email?: string | null;
+  roles: string[];
+  token_name: string;
+  abilities?: string[];
+  last_used_at?: string | null;
+  created_at?: string | null;
+  expires_at?: string | null;
+  is_current: boolean;
+}
+
+export interface SecuritySummary {
+  active_sessions_count: number;
+  active_users_count: number;
+  total_users_count: number;
+  mfa_enabled_users: number;
+  mfa_coverage_pct: number;
+  failed_logins_24h: number;
+  scope_denied_7d: number;
+  chain_integrity: {
+    valid: boolean;
+    checked_records: number;
+    broken_at_id?: number | null;
+  };
+  recent_security_events: AuditLog[];
+}
+
+export interface InternalMessage {
+  id: number;
+  sender_id: number;
+  sender?: { id: number; name: string; username: string; email: string } | null;
+  recipient_id?: number | null;
+  recipient?: { id: number; name: string; username: string; email: string } | null;
+  organization_id?: number | null;
+  organization?: { id: number; name: string } | null;
+  target_role?: string | null;
+  village_id?: number | null;
+  village?: { id: number; name: string } | null;
+  project_id?: number | null;
+  project?: { id: number; code: string; title: string } | null;
+  parent_id?: number | null;
+  subject: string;
+  body: string;
+  priority: "normal" | "high" | "urgent";
+  is_broadcast: boolean;
+  read_at?: string | null;
+  created_at: string;
   is_demo: boolean;
 }
 

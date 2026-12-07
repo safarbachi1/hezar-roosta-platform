@@ -113,9 +113,34 @@ class GisController extends Controller
             );
         }
 
-        return ApiResponse::success(SpatialHelper::toFeatureCollection($features), [
+        $zoneStats = [];
+        foreach ($villages as $v) {
+            $pid = $v->province_id;
+            $zoneStats[$pid] ??= ['villages_count' => 0, 'projects_count' => 0, '_progress_sum' => 0];
+            $zoneStats[$pid]['villages_count']++;
+        }
+        foreach ($projects as $p) {
+            $pid = $p->village?->province_id;
+            if (! $pid) {
+                continue;
+            }
+            $zoneStats[$pid] ??= ['villages_count' => 0, 'projects_count' => 0, '_progress_sum' => 0];
+            $zoneStats[$pid]['projects_count']++;
+            $zoneStats[$pid]['_progress_sum'] += (float) $p->progress_pct;
+        }
+        foreach ($zoneStats as &$st) {
+            $st['avg_progress_pct'] = $st['projects_count'] > 0 ? round($st['_progress_sum'] / $st['projects_count'], 1) : 0;
+            unset($st['_progress_sum']);
+        }
+        $provinces = Province::query()
+            ->when($provinceId, fn ($q) => $q->where('id', (int) $provinceId))
+            ->get();
+        $zoneFeatures = SpatialHelper::buildProvinceZoneFeatures($provinces, $zoneStats);
+
+        return ApiResponse::success(SpatialHelper::toFeatureCollection($features, ['zones' => $zoneFeatures]), [
             'villages_count' => $villages->count(),
             'projects_count' => $projects->count(),
+            'zones_count' => count($zoneFeatures),
             'financials_included' => $canViewFinancials,
         ]);
     }
