@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { RotateCcw } from "lucide-react";
 import { GeoFeature, GeoZoneFeature } from "@/lib/types";
 import {
   formatFaNumber,
@@ -16,7 +17,7 @@ import {
 
 const COMPANY_COLORS = ["#059669", "#d97706", "#0284c7", "#7c3aed", "#db2777"];
 
-export type MapStyleMode = "osm" | "topo" | "dark";
+export type MapStyleMode = "osm" | "topo";
 
 const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string }> = {
   osm: {
@@ -26,10 +27,6 @@ const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string }> = 
   topo: {
     url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
     attribution: "&copy; OpenTopoMap (CC-BY-SA)",
-  },
-  dark: {
-    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
-    attribution: "&copy; OpenStreetMap &copy; CARTO",
   },
 };
 
@@ -48,6 +45,7 @@ export interface IranMapProps {
   flyToCoords?: { lat: number; lng: number; zoom?: number } | null;
   onSelectFeature?: (feature: GeoFeature) => void;
   onSelectZone?: (zone: GeoZoneFeature) => void;
+  onResetView?: () => void;
 }
 
 export default function IranMap({
@@ -65,6 +63,7 @@ export default function IranMap({
   flyToCoords = null,
   onSelectFeature,
   onSelectZone,
+  onResetView,
 }: IranMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -384,9 +383,33 @@ export default function IranMap({
     }
   }, [flyToCoords]);
 
+  function handleInternalReset() {
+    const map = mapRef.current;
+    if (map && containerRef.current?.isConnected) {
+      try {
+        map.closePopup();
+        map.flyTo([32.4279, 53.688], 5, { duration: 0.7 });
+      } catch {
+        // ignore
+      }
+    }
+    if (onResetView) {
+      onResetView();
+    }
+  }
+
   return (
     <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900">
       <div ref={containerRef} className={`w-full ${heightClass}`} />
+      <button
+        type="button"
+        onClick={handleInternalReset}
+        className="absolute top-3 left-3 z-[450] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-emerald-50 hover:text-emerald-700"
+        title="بازنشانی نمای نقشه به کل ایران"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+        بازنشانی نقشه
+      </button>
       <div className="pointer-events-none absolute bottom-7 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> روستا

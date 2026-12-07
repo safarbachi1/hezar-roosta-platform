@@ -180,7 +180,6 @@ export default function GisPage() {
               {([
                 ["osm", "معابر"],
                 ["topo", "توپوگرافی"],
-                ["dark", "شبانه"],
               ] as const).map(([key, label]) => (
                 <button
                   key={key}
@@ -356,6 +355,17 @@ export default function GisPage() {
                   onSelectZone={(z) => {
                     setSelectedFeature(null);
                     setSelectedZone(z);
+                  }}
+                  onResetView={() => {
+                    setProvinceId("");
+                    setSector("");
+                    setCompanyId("");
+                    setStatusFilter("");
+                    setMinProgress(0);
+                    setMaxProgress(100);
+                    setSelectedFeature(null);
+                    setSelectedZone(null);
+                    setFocusFeatureId(null);
                   }}
                 />
               )}

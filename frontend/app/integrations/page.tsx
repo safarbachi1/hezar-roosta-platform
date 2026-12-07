@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Bot, CheckCircle2, KeyRound, Loader2, MessageSquare, Save, ShieldCheck, Zap } from "lucide-react";
+import { Bot, CheckCircle2, Loader2, MessageSquare, Save, ShieldCheck, Zap } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { ROLE_LABELS } from "@/lib/persian";

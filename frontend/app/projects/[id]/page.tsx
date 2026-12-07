@@ -35,6 +35,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
 import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 
 interface TransitionSpec {
   action: string;
@@ -660,12 +661,10 @@ export default function ProjectDetailPage() {
                         placeholder="وزن (٪)"
                         className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
                       />
-                      <input
-                        type="date"
+                      <JalaliDatePicker
                         value={msTargetDate}
-                        onChange={(e) => setMsTargetDate(e.target.value)}
-                        dir="ltr"
-                        className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+                        onChange={setMsTargetDate}
+                        placeholder="موعد شمسی..."
                       />
                     </div>
                     <button
@@ -773,13 +772,10 @@ export default function ProjectDetailPage() {
                           <option value={project.executor_id}>مجری پروژه (#{project.executor_id})</option>
                         )}
                       </select>
-                      <input
-                        required
-                        type="date"
+                      <JalaliDatePicker
                         value={discDueDate}
-                        onChange={(e) => setDiscDueDate(e.target.value)}
-                        dir="ltr"
-                        className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-2.5 py-2"
+                        onChange={setDiscDueDate}
+                        placeholder="مهلت شمسی..."
                       />
                     </div>
                     <button

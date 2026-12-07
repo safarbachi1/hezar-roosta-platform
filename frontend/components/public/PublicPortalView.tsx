@@ -17,7 +17,6 @@ import {
   Loader2,
   LogIn,
   MapPin,
-  MessageSquarePlus,
   Moon,
   Navigation,
   Search,
@@ -32,7 +31,6 @@ import {
   FEEDBACK_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
   SECTOR_COLORS,
-  SECTOR_LABELS,
   SELECTION_STATUS_LABELS,
   formatFaDate,
   formatFaNumber,
@@ -100,6 +98,9 @@ export function PublicPortalView() {
   const { user, theme, toggleTheme } = useAuth();
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
+  const villagesStripRef = useRef<HTMLDivElement | null>(null);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const [villagesPaused, setVillagesPaused] = useState(false);
 
   const [overview, setOverview] = useState<PublicOverview | null>(null);
   const [mapCollection, setMapCollection] = useState<GeoFeatureCollection | null>(null);
@@ -188,6 +189,35 @@ export function PublicPortalView() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadPortal]);
+
+  // Auto-scroll horizontal carousels (pauses cleanly on hover)
+  useEffect(() => {
+    if (carouselPaused || projects.length === 0) return;
+    const id = window.setInterval(() => {
+      const el = carouselRef.current;
+      if (!el) return;
+      if (Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 20) {
+        el.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        el.scrollBy({ left: -340, behavior: "smooth" });
+      }
+    }, 3500);
+    return () => window.clearInterval(id);
+  }, [carouselPaused, projects.length]);
+
+  useEffect(() => {
+    if (villagesPaused || villages.length === 0) return;
+    const id = window.setInterval(() => {
+      const el = villagesStripRef.current;
+      if (!el) return;
+      if (Math.abs(el.scrollLeft) + el.clientWidth >= el.scrollWidth - 20) {
+        el.scrollTo({ left: 0, behavior: "smooth" });
+      } else {
+        el.scrollBy({ left: -240, behavior: "smooth" });
+      }
+    }, 4200);
+    return () => window.clearInterval(id);
+  }, [villagesPaused, villages.length]);
 
   const activeProvinceObj = useMemo(
     () => geoProvinces.find((p) => String(p.id) === selectedProvId) || null,
@@ -577,7 +607,12 @@ export function PublicPortalView() {
             </div>
           </div>
 
-          <div ref={carouselRef} className="flex gap-4 overflow-x-auto pb-2 snap-x">
+          <div
+            ref={carouselRef}
+            onMouseEnter={() => setCarouselPaused(true)}
+            onMouseLeave={() => setCarouselPaused(false)}
+            className="flex gap-4 overflow-x-auto pb-2 snap-x"
+          >
             {filteredProjects.map((prj) => (
               <article
                 key={prj.id}
@@ -638,7 +673,6 @@ export function PublicPortalView() {
                   {([
                     ["osm", "معابر"],
                     ["topo", "توپوگرافی"],
-                    ["dark", "شبانه"],
                   ] as const).map(([key, label]) => (
                     <button
                       key={key}
@@ -705,6 +739,17 @@ export function PublicPortalView() {
                       onSelectZone={(z) => {
                         setActiveMapFeature(null);
                         setActiveMapZone(z);
+                      }}
+                      onResetView={() => {
+                        setSectorFilter("");
+                        setStatusPill("");
+                        setSelectedProvId("");
+                        setSelectedCountyName("");
+                        setSelectedGeoVillageId("");
+                        setFocusFeatureId(null);
+                        setFlyToCoords(null);
+                        setActiveMapFeature(null);
+                        setActiveMapZone(null);
                       }}
                     />
                   )}
@@ -807,7 +852,12 @@ export function PublicPortalView() {
             <h2 className="text-base font-black text-[var(--text-primary)]">روستاهای منتخب و کانون‌های اجرایی ایران</h2>
             <span className="text-xs text-[var(--text-secondary)]">برای حرکت نقشه روی هر روستا کلیک کنید</span>
           </div>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div
+            ref={villagesStripRef}
+            onMouseEnter={() => setVillagesPaused(true)}
+            onMouseLeave={() => setVillagesPaused(false)}
+            className="flex gap-3 overflow-x-auto pb-2"
+          >
             {villages.map((vil) => (
               <button
                 key={vil.id}

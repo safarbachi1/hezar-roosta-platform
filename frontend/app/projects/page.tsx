@@ -10,6 +10,7 @@ import { Organization, Project, Province, Village } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { Modal } from "@/components/ui/Modal";
 
 export default function ProjectsPage() {
@@ -18,6 +19,8 @@ export default function ProjectsPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [villages, setVillages] = useState<Village[]>([]);
+  const [createProvId, setCreateProvId] = useState("");
+  const [createCountyId, setCreateCountyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -336,6 +339,47 @@ export default function ProjectsPage() {
               </select>
             </div>
             <div>
+              <label className="mb-1 block font-semibold">استان (از تقسیمات کشوری)</label>
+              <select
+                value={createProvId}
+                onChange={(e) => {
+                  setCreateProvId(e.target.value);
+                  setCreateCountyId("");
+                  setForm({ ...form, village_id: "" });
+                }}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="">همه استان‌ها ({formatFaNumber(provinces.length)})</option>
+                {provinces.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">شهرستان</label>
+              <select
+                value={createCountyId}
+                disabled={!createProvId}
+                onChange={(e) => {
+                  setCreateCountyId(e.target.value);
+                  setForm({ ...form, village_id: "" });
+                }}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"
+              >
+                <option value="">همه شهرستان‌های استان</option>
+                {(provinces.find((p) => String(p.id) === createProvId)?.counties || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label className="mb-1 block font-semibold">روستای هدف *</label>
               <select
                 required
@@ -344,11 +388,17 @@ export default function ProjectsPage() {
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               >
                 <option value="">انتخاب روستا...</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({v.province?.name})
-                  </option>
-                ))}
+                {villages
+                  .filter((v) => {
+                    if (createProvId && String(v.province_id) !== createProvId) return false;
+                    if (createCountyId && String(v.county_id) !== createCountyId) return false;
+                    return true;
+                  })
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.province?.name})
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
@@ -417,23 +467,19 @@ export default function ProjectsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block font-semibold">تاریخ شروع</label>
-              <input
-                type="date"
+              <label className="mb-1 block font-semibold">تاریخ شروع (شمسی)</label>
+              <JalaliDatePicker
                 value={form.start_date}
-                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                dir="ltr"
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+                onChange={(v) => setForm({ ...form, start_date: v })}
+                placeholder="انتخاب تاریخ شروع..."
               />
             </div>
             <div>
-              <label className="mb-1 block font-semibold">تاریخ پایان</label>
-              <input
-                type="date"
+              <label className="mb-1 block font-semibold">تاریخ پایان (شمسی)</label>
+              <JalaliDatePicker
                 value={form.end_date}
-                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-                dir="ltr"
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+                onChange={(v) => setForm({ ...form, end_date: v })}
+                placeholder="انتخاب تاریخ پایان..."
               />
             </div>
           </div>

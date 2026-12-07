@@ -40,6 +40,7 @@ export default function VillagesPage() {
   const [creating, setCreating] = useState(false);
   const [newVillage, setNewVillage] = useState({
     province_id: "",
+    county_id: "",
     name: "",
     code: "",
     lat: "35.6892",
@@ -151,6 +152,7 @@ export default function VillagesPage() {
         body: {
           ...newVillage,
           province_id: Number(newVillage.province_id),
+          county_id: newVillage.county_id ? Number(newVillage.county_id) : null,
           lat: Number(newVillage.lat),
           lng: Number(newVillage.lng),
           population: Number(newVillage.population),
@@ -396,13 +398,23 @@ export default function VillagesPage() {
         subtitle="تمام امتیازهای ظرفیت در مقیاس ۰ تا ۱۰۰ وارد می‌شوند."
       >
         <form onSubmit={handleCreateVillage} className="space-y-3 text-xs">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-semibold">استان *</label>
+              <label className="mb-1 block font-semibold">استان (از تقسیمات کشوری) *</label>
               <select
                 required
                 value={newVillage.province_id}
-                onChange={(e) => setNewVillage({ ...newVillage, province_id: e.target.value })}
+                onChange={(e) => {
+                  const pid = e.target.value;
+                  const prov = provinces.find((p) => String(p.id) === pid);
+                  setNewVillage({
+                    ...newVillage,
+                    province_id: pid,
+                    county_id: "",
+                    lat: prov?.center_lat ? String(prov.center_lat) : newVillage.lat,
+                    lng: prov?.center_lng ? String(prov.center_lng) : newVillage.lng,
+                  });
+                }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               >
                 <option value="">انتخاب استان...</option>
@@ -414,12 +426,32 @@ export default function VillagesPage() {
               </select>
             </div>
             <div>
+              <label className="mb-1 block font-semibold">شهرستان (از تقسیمات کشوری)</label>
+              <select
+                value={newVillage.county_id}
+                disabled={!newVillage.province_id}
+                onChange={(e) => setNewVillage({ ...newVillage, county_id: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"
+              >
+                <option value="">انتخاب شهرستان...</option>
+                {(provinces.find((p) => String(p.id) === newVillage.province_id)?.counties || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
               <label className="mb-1 block font-semibold">نام روستا *</label>
               <input
                 required
                 type="text"
                 value={newVillage.name}
                 onChange={(e) => setNewVillage({ ...newVillage, name: e.target.value })}
+                placeholder="نام روستا..."
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               />
             </div>

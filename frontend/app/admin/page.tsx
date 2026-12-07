@@ -708,7 +708,7 @@ export default function AdminPage() {
                     <tbody className="divide-y divide-[var(--border-color)]">
                       {sessions.map((s) => (
                         <tr key={s.id}>
-                          <td className="py-2.5 px-3 font-mono">#{s.id}</td>
+                          <td className="py-2.5 px-3 font-mono">#{formatFaNumber(s.id)}</td>
                           <td className="py-2.5 px-3">
                             <div className="font-bold">{s.user_name}</div>
                             <div className="font-mono text-[10px] text-[var(--text-secondary)]">{s.user_email}</div>
@@ -788,13 +788,13 @@ export default function AdminPage() {
                       <tbody className="divide-y divide-[var(--border-color)]">
                         {filteredAuditLogs.map((log) => (
                           <tr key={log.id}>
-                            <td className="py-2 px-3 font-mono">{log.id}</td>
+                            <td className="py-2 px-3 font-mono">{formatFaNumber(log.id)}</td>
                             <td className="py-2 px-3 font-mono font-bold text-sky-700 dark:text-sky-300">{log.action}</td>
                             <td className="py-2 px-3">{log.user?.name || "ناشناس"}</td>
                             <td className="py-2 px-3 font-mono text-[11px]">
-                              {log.entity_type} {log.entity_id ? `#${log.entity_id}` : ""}
+                              {log.entity_type} {log.entity_id ? `#${formatFaNumber(log.entity_id)}` : ""}
                             </td>
-                            <td className="py-2 px-3 font-mono">{log.status_code}</td>
+                            <td className="py-2 px-3 font-mono">{formatFaNumber(log.status_code)}</td>
                             <td className="py-2 px-3 font-mono text-[11px]">{log.ip_address}</td>
                             <td className="py-2 px-3 font-mono text-[10px]" title={log.row_hash || ""}>
                               {log.row_hash ? `${log.row_hash.slice(0, 12)}...` : "—"}
