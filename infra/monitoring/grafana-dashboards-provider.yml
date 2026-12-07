@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: "Hezar Roosta Dashboards"
+    orgId: 1
+    folder: "Hezar Roosta"
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

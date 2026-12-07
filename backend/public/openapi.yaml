@@ -1,0 +1,457 @@
+openapi: 3.0.3
+info:
+  title: Hezar Roosta Platform API (طرح هزار روستا)
+  version: 1.0.0
+  description: API-First Modular Monolith Backend for Iran's 1000-Village Economic Transformation Program.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Development Server
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SanctumToken
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: false
+      schema:
+        type: string
+        format: uuid
+security:
+  - BearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: Service healthy
+  /auth/login:
+    post:
+      summary: Authenticate user and initiate MFA if required
+      security: []
+      responses:
+        '200':
+          description: Token or MFA challenge returned
+  /auth/mfa/verify:
+    post:
+      summary: Verify MFA challenge and issue Sanctum token
+      security: []
+      responses:
+        '200':
+          description: Token issued
+  /auth/logout:
+    post:
+      summary: Revoke current Sanctum token
+      responses:
+        '200':
+          description: Logged out
+  /auth/me:
+    get:
+      summary: Get current authenticated user, roles, and ABAC scopes
+      responses:
+        '200':
+          description: User profile & scopes
+  /iam/organizations:
+    get:
+      summary: List Holding and 4 Subsidiary Companies
+      responses:
+        '200':
+          description: Organizations list
+  /iam/provinces:
+    get:
+      summary: List Iran provinces and counties
+      responses:
+        '200':
+          description: Provinces list
+  /iam/roles:
+    get:
+      summary: List RBAC roles and permissions
+      responses:
+        '200':
+          description: Roles list
+    post:
+      summary: Create RBAC role (holding_admin)
+      responses:
+        '201':
+          description: Role created
+  /iam/roles/{id}:
+    put:
+      summary: Update RBAC role
+      responses:
+        '200':
+          description: Role updated
+  /iam/users:
+    get:
+      summary: List users within ABAC scope
+      responses:
+        '200':
+          description: Users list
+    post:
+      summary: Create user
+      responses:
+        '201':
+          description: User created
+  /iam/users/{id}/assignments:
+    put:
+      summary: Update user role & ABAC scope assignments
+      responses:
+        '200':
+          description: Assignments updated
+  /iam/audit-logs:
+    get:
+      summary: Query immutable hash-chained audit logs
+      responses:
+        '200':
+          description: Audit logs & hash-chain verification
+  /villages:
+    get:
+      summary: List villages with filters and ABAC scope
+      responses:
+        '200':
+          description: Paginated villages
+    post:
+      summary: Create village dossier and calculate composite score
+      responses:
+        '201':
+          description: Village created
+  /villages/scoring-criteria:
+    get:
+      summary: Get configurable village scoring criteria
+      responses:
+        '200':
+          description: Criteria list
+    put:
+      summary: Update configurable village scoring weights and recalculate
+      responses:
+        '200':
+          description: Criteria updated
+  /villages/{id}:
+    get:
+      summary: Get village dossier
+      responses:
+        '200':
+          description: Village details
+    put:
+      summary: Update village dossier
+      responses:
+        '200':
+          description: Village updated
+  /villages/{id}/recalculate-score:
+    post:
+      summary: Recalculate village composite score
+      responses:
+        '200':
+          description: Score recalculated
+  /villages/{id}/reviews:
+    post:
+      summary: Submit human review for a village
+      responses:
+        '201':
+          description: Review created
+  /projects:
+    get:
+      summary: List RBAC+ABAC scoped projects
+      responses:
+        '200':
+          description: Paginated projects
+    post:
+      summary: Create subsidiary project proposal
+      responses:
+        '201':
+          description: Project created
+  /projects/{id}:
+    get:
+      summary: Get project details (BOLA/IDOR protected)
+      responses:
+        '200':
+          description: Project details
+    put:
+      summary: Update project details
+      responses:
+        '200':
+          description: Project updated
+  /projects/{id}/transition:
+    post:
+      summary: Transition project lifecycle state with SoD & threshold enforcement
+      responses:
+        '200':
+          description: Transitioned
+  /projects/{id}/milestones:
+    get:
+      summary: List project milestones
+      responses:
+        '200':
+          description: Milestones
+    post:
+      summary: Create project milestone
+      responses:
+        '201':
+          description: Milestone created
+  /milestones/{id}:
+    put:
+      summary: Update milestone progress/status
+      responses:
+        '200':
+          description: Milestone updated
+  /projects/{id}/reports:
+    get:
+      summary: List field progress reports for project
+      responses:
+        '200':
+          description: Reports list
+    post:
+      summary: Submit field progress report
+      responses:
+        '201':
+          description: Report created
+  /reports/{id}/inspect:
+    post:
+      summary: Supervisor inspection decision (SoD enforced)
+      responses:
+        '200':
+          description: Report inspected
+  /projects/{id}/discrepancies:
+    post:
+      summary: Record project discrepancy with assignee & due_date
+      responses:
+        '201':
+          description: Discrepancy created
+  /discrepancies/{id}:
+    patch:
+      summary: Update discrepancy status
+      responses:
+        '200':
+          description: Discrepancy updated
+  /projects/{id}/ai-evaluate:
+    post:
+      summary: Trigger AI suitability & feasibility evaluation
+      responses:
+        '200':
+          description: AI evaluation persisted
+  /files/upload:
+    post:
+      summary: Upload private file with magic-byte MIME validation
+      responses:
+        '201':
+          description: File stored privately
+  /files/{uuid}:
+    get:
+      summary: Download private file within ABAC scope
+      responses:
+        '200':
+          description: File stream
+  /gis/layers:
+    get:
+      summary: Role-scoped GeoJSON FeatureCollection for villages & projects
+      responses:
+        '200':
+          description: GeoJSON FeatureCollection
+  /gis/analytics/density:
+    get:
+      summary: Province & sector spatial clustering metrics
+      responses:
+        '200':
+          description: Density metrics
+  /gis/analytics/compare:
+    get:
+      summary: Compare two provinces
+      responses:
+        '200':
+          description: Comparison metrics
+  /projects/{id}/effectiveness:
+    get:
+      summary: Get effectiveness baseline & evaluations
+      responses:
+        '200':
+          description: Effectiveness record
+  /projects/{id}/effectiveness/baseline:
+    post:
+      summary: Save effectiveness baseline
+      responses:
+        '201':
+          description: Baseline saved
+  /projects/{id}/effectiveness/evaluations:
+    post:
+      summary: Record post-execution effectiveness evaluation
+      responses:
+        '201':
+          description: Evaluation recorded
+  /analytics/effectiveness-summary:
+    get:
+      summary: Holding/company impact & self-reliance summary
+      responses:
+        '200':
+          description: Effectiveness summary
+  /tickets:
+    get:
+      summary: List scoped support tickets
+      responses:
+        '200':
+          description: Tickets list
+    post:
+      summary: Create support ticket with SLA calculation
+      responses:
+        '201':
+          description: Ticket created
+  /tickets/{id}:
+    get:
+      summary: Get ticket details and messages
+      responses:
+        '200':
+          description: Ticket details
+  /tickets/{id}/assign:
+    post:
+      summary: Assign ticket and set SLA deadline
+      responses:
+        '200':
+          description: Ticket assigned
+  /tickets/{id}/messages:
+    post:
+      summary: Add message to ticket
+      responses:
+        '201':
+          description: Message added
+  /tickets/{id}/status:
+    patch:
+      summary: Update ticket status
+      responses:
+        '200':
+          description: Status updated
+  /tickets/metrics/sla:
+    get:
+      summary: Get ticket SLA compliance metrics
+      responses:
+        '200':
+          description: SLA metrics
+  /notifications:
+    get:
+      summary: List notifications for current user
+      responses:
+        '200':
+          description: Notifications list
+  /notifications/{id}/read:
+    post:
+      summary: Mark notification as read
+      responses:
+        '200':
+          description: Notification marked read
+  /sync/bootstrap:
+    get:
+      summary: Download offline mobile bootstrap package
+      responses:
+        '200':
+          description: Scoped offline payload
+  /sync/push:
+    post:
+      summary: Push offline mobile batch with Idempotency-Key & version checks
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Synced/duplicate results
+        '409':
+          description: Version conflict recorded in sync_conflicts
+  /sync/conflicts:
+    get:
+      summary: List sync conflicts
+      responses:
+        '200':
+          description: Conflicts list
+  /sync/conflicts/{id}/resolve:
+    post:
+      summary: Resolve sync conflict
+      responses:
+        '200':
+          description: Conflict resolved
+  /reports/dashboard:
+    get:
+      summary: Role-scoped dashboard KPIs
+      responses:
+        '200':
+          description: KPIs
+  /reports/export:
+    get:
+      summary: Export scoped projects/villages/effectiveness as CSV or JSON
+      responses:
+        '200':
+          description: Exported data
+  /public/overview:
+    get:
+      summary: Public non-confidential overview stats
+      security: []
+      responses:
+        '200':
+          description: Public overview
+  /public/map:
+    get:
+      summary: Public GeoJSON map (strictly allowlisted)
+      security: []
+      responses:
+        '200':
+          description: Public GeoJSON
+  /public/villages:
+    get:
+      summary: Public villages list (allowlisted)
+      security: []
+      responses:
+        '200':
+          description: Public villages
+  /public/villages/{id}:
+    get:
+      summary: Public village summary
+      security: []
+      responses:
+        '200':
+          description: Public village
+  /public/projects:
+    get:
+      summary: Public non-confidential projects list (allowlisted)
+      security: []
+      responses:
+        '200':
+          description: Public projects
+  /public/projects/{id}:
+    get:
+      summary: Public non-confidential project summary
+      security: []
+      responses:
+        '200':
+          description: Public project
+  /public/feedback:
+    post:
+      summary: Submit public feedback and receive tracking_code
+      security: []
+      responses:
+        '201':
+          description: Tracking code returned
+  /public/feedback/{tracking_code}:
+    get:
+      summary: Track public feedback status
+      security: []
+      responses:
+        '200':
+          description: Public tracking response
+  /public/ai-ask:
+    post:
+      summary: Public-only RAG question endpoint
+      security: []
+      responses:
+        '200':
+          description: Public AI response
+  /ai/assistant/query:
+    post:
+      summary: Scoped AI assistant RAG gateway
+      responses:
+        '200':
+          description: AI response with sources and confidence
+  /ai/anomalies/scan:
+    post:
+      summary: Scoped anomaly detection scan across field reports
+      responses:
+        '200':
+          description: Detected anomalies

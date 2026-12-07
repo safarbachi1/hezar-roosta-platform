@@ -1,0 +1,102 @@
+groups:
+  - name: hezar_roosta_security_and_reliability
+    rules:
+      # 1. HTTP 5xx Spike Alert
+      - alert: HighHttp5xxSpike
+        expr: >
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total[5m])), 1)
+          ) > 0.02
+          or sum(increase(http_requests_total{status=~"5.."}[5m])) > 15
+        for: 2m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "HTTP 5xx error spike detected on Hezar Roosta API"
+          description: "5xx error rate exceeded 2% or 15 errors in the last 5 minutes."
+
+      # 2. Failed Login Brute-Force Alert
+      - alert: BruteForceFailedLogins
+        expr: >
+          sum(increase(hezar_auth_login_failed_total[5m])) > 20
+          or sum(increase(http_requests_total{path="/api/v1/auth/login",status=~"401|429"}[5m])) > 25
+        for: 1m
+        labels:
+          severity: high
+          category: security
+        annotations:
+          summary: "Potential brute-force attack on /api/v1/auth/login"
+          description: "More than 20 failed or rate-limited login attempts detected in 5 minutes."
+
+      # 3. Queue Backlog Alert
+      - alert: QueueBacklogHigh
+        expr: >
+          max(redis_list_length{key=~".*queues:.*"}) > 500
+          or max(hezar_queue_pending_jobs) > 500
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "Laravel queue backlog exceeded 500 pending jobs"
+          description: "Queue worker may be stalled or overloaded; check hr-queue-worker logs."
+
+      # 4. Offline Mobile Sync Errors / Conflicts Spike
+      - alert: MobileSyncErrorsHigh
+        expr: >
+          sum(increase(hezar_sync_errors_total[10m])) > 10
+          or sum(increase(http_requests_total{path="/api/v1/sync/push",status=~"4..|5.."}[10m])) > 15
+        for: 3m
+        labels:
+          severity: warning
+          category: sync
+        annotations:
+          summary: "Elevated offline mobile sync failures on /api/v1/sync/push"
+          description: "Field app synchronization errors exceeded threshold in the last 10 minutes."
+
+      # 5. Encrypted Backup Failure or Stale Backup Alert
+      - alert: BackupJobFailed
+        expr: >
+          hezar_backup_status == 0
+          or (time() - hezar_backup_last_success_timestamp_seconds) > 93600
+        for: 5m
+        labels:
+          severity: critical
+          category: disaster-recovery
+        annotations:
+          summary: "Encrypted backup job failed or is overdue (>26h)"
+          description: "Last successful encrypted backup is missing, failed, or older than 26 hours."
+
+      # 6. Core Infrastructure Health Alerts
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: database
+        annotations:
+          summary: "PostgreSQL + PostGIS instance is unreachable"
+          description: "postgres-exporter reports pg_up == 0."
+
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: cache
+        annotations:
+          summary: "Redis instance is unreachable"
+          description: "redis-exporter reports redis_up == 0."
+
+      - alert: AIServiceDown
+        expr: up{job="ai-service"} == 0
+        for: 2m
+        labels:
+          severity: high
+          category: ai
+        annotations:
+          summary: "FastAPI AI & Secure RAG service is down"
+          description: "Prometheus cannot scrape ai-service:8001/metrics."

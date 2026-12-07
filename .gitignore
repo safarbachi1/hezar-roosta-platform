@@ -1,0 +1,30 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+*.crt
+
+# Dependencies & Build Outputs
+node_modules/
+vendor/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/.next/
+frontend/out/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Local Runtime Databases & Private Uploads
+backend/database/database.sqlite
+backend/database/database.sqlite-journal
+backend/storage/app/private/*
+!backend/storage/app/private/.gitignore
+backend/storage/logs/*.log
+infra/scripts/_test_*

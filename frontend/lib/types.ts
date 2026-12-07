@@ -1,0 +1,653 @@
+export type Sector = "agriculture" | "livestock" | "fisheries" | "tourism";
+
+export type ProjectStatus =
+  | "draft"
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "in_progress"
+  | "paused"
+  | "revision_requested"
+  | "completed";
+
+export type Classification = "public" | "internal" | "confidential";
+
+export interface ApiMeta {
+  page?: number;
+  per_page?: number;
+  total?: number;
+  is_demo?: boolean;
+  total_weight_pct?: number;
+  recalculated_villages?: number;
+  unread_count?: number;
+  villages_count?: number;
+  projects_count?: number;
+  financials_included?: boolean;
+  chain_integrity?: {
+    valid: boolean;
+    checked_records?: number;
+    checked_rows?: number;
+    broken_at_id?: number | null;
+  };
+  [key: string]: unknown;
+}
+
+export interface ApiSuccess<T> {
+  success: true;
+  data: T;
+  meta?: ApiMeta;
+}
+
+export interface ApiErrorPayload {
+  success: false;
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, string[] | unknown>;
+  };
+}
+
+export interface User {
+  id: number;
+  name: string;
+  username: string;
+  email: string;
+  phone?: string | null;
+  mfa_enabled: boolean;
+  is_active?: boolean;
+  is_demo: boolean;
+  last_login_at?: string | null;
+  role_assignments?: RoleAssignment[];
+}
+
+export interface AbacScope {
+  holding_wide: boolean;
+  roles: string[];
+  permissions: string[];
+  company_ids: number[];
+  province_ids: number[];
+  village_ids: number[];
+  project_ids: number[];
+}
+
+export interface RoleAssignment {
+  id: number;
+  role?: string | Role;
+  role_display_name?: string;
+  company_id?: number | null;
+  company_name?: string | null;
+  company?: Organization | null;
+  province_id?: number | null;
+  province_name?: string | null;
+  province?: Province | null;
+  village_id?: number | null;
+  project_id?: number | null;
+  delegated_by?: number | null;
+  delegation_reason?: string | null;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  is_active?: boolean;
+}
+
+export interface LoginResult {
+  mfa_required: boolean;
+  challenge_token?: string;
+  channel?: string;
+  expires_in_seconds?: number;
+  token: string | null;
+  token_type?: string;
+  user: User;
+  roles: string[];
+  scopes: AbacScope;
+}
+
+export interface MeResult {
+  user: User;
+  roles: string[];
+  scopes: AbacScope;
+  assignments: RoleAssignment[];
+}
+
+export interface Organization {
+  id: number;
+  name: string;
+  slug: string;
+  type: "holding" | "subsidiary";
+  sector: string;
+  parent_id?: number | null;
+  national_id?: string | null;
+  description?: string | null;
+  is_active: boolean;
+  is_demo: boolean;
+}
+
+export interface County {
+  id: number;
+  province_id: number;
+  name: string;
+  code: string;
+}
+
+export interface Province {
+  id: number;
+  name: string;
+  code: string;
+  center_lat?: number;
+  center_lng?: number;
+  counties?: County[];
+}
+
+export interface Permission {
+  id: number;
+  name: string;
+  module: string;
+  description?: string | null;
+}
+
+export interface Role {
+  id: number;
+  name: string;
+  display_name: string;
+  description?: string | null;
+  is_system: boolean;
+  permissions?: Permission[];
+}
+
+export interface AuditLog {
+  id: number;
+  user_id?: number | null;
+  user?: { id: number; name: string; username: string; email: string } | null;
+  action: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  ip_address?: string | null;
+  method?: string | null;
+  path?: string | null;
+  status_code?: number | null;
+  metadata?: Record<string, unknown> | null;
+  prev_hash?: string | null;
+  row_hash?: string | null;
+  created_at: string;
+}
+
+export interface VillageReview {
+  id: number;
+  village_id: number;
+  user_id: number;
+  user?: { id: number; name: string; username: string };
+  reviewer_role: "provincial_rep" | "village_lead" | "expert";
+  rating: number;
+  comment: string;
+  recommendation: "approve" | "conditional" | "reject";
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface Village {
+  id: number;
+  province_id: number;
+  county_id?: number | null;
+  province?: Province;
+  county?: County;
+  name: string;
+  code: string;
+  lat: number;
+  lng: number;
+  population: number;
+  active_workforce: number;
+  water_status: "abundant" | "moderate" | "scarce" | "critical";
+  water_score: number;
+  infrastructure_score: number;
+  agriculture_capacity: number;
+  livestock_capacity: number;
+  fisheries_capacity: number;
+  tourism_capacity: number;
+  market_access: number;
+  social_readiness: number;
+  environmental_limits?: Record<string, unknown> | null;
+  composite_score: number;
+  selection_status: "candidate" | "shortlisted" | "selected" | "rejected";
+  primary_sector: Sector;
+  data_source?: string | null;
+  recorded_at?: string | null;
+  recorded_by?: number | null;
+  measurement_unit?: string | null;
+  geo_scope?: string | null;
+  classification?: Classification;
+  validation_status?: "draft" | "verified" | "audited";
+  is_demo: boolean;
+  reviews?: VillageReview[];
+}
+
+export interface ScoringCriterion {
+  id: number;
+  key: string;
+  label: string;
+  weight_pct: number;
+  formula_type: "linear" | "threshold" | "max_sector";
+  formula_params?: Record<string, unknown> | null;
+  is_active: boolean;
+  is_demo?: boolean;
+}
+
+export interface ProjectMilestone {
+  id: number;
+  project_id: number;
+  title: string;
+  description?: string | null;
+  weight_pct: number;
+  target_date?: string | null;
+  completed_at?: string | null;
+  status: "pending" | "in_progress" | "completed" | "delayed";
+  progress_pct: number;
+  record_version: number;
+  is_demo: boolean;
+}
+
+export interface ProjectReport {
+  id: number;
+  project_id: number;
+  milestone_id?: number | null;
+  submitted_by: number;
+  submitter?: { id: number; name: string; username: string };
+  report_type: "daily" | "periodic" | "milestone" | "final";
+  summary: string;
+  physical_progress: number;
+  financial_spent: number;
+  gps_lat?: number | null;
+  gps_lng?: number | null;
+  attachments?: string[] | null;
+  inspection_status: "pending" | "approved" | "rejected" | "discrepancy" | "revision_requested";
+  inspector_id?: number | null;
+  inspector?: { id: number; name: string; username: string } | null;
+  inspector_notes?: string | null;
+  inspected_at?: string | null;
+  recorded_at?: string | null;
+  is_demo: boolean;
+}
+
+export interface ProjectDiscrepancy {
+  id: number;
+  project_id: number;
+  report_id?: number | null;
+  reported_by: number;
+  assignee_id: number;
+  assignee?: { id: number; name: string; username: string };
+  severity: "low" | "medium" | "high" | "critical";
+  title: string;
+  description: string;
+  status: "open" | "in_progress" | "resolved" | "verified";
+  due_date: string;
+  resolution_notes?: string | null;
+  resolved_at?: string | null;
+  is_demo: boolean;
+}
+
+export interface ProjectAiEvaluation {
+  id: number;
+  project_id: number;
+  version: number;
+  score: number;
+  confidence: number;
+  suitability_breakdown?: Record<string, number>;
+  strengths?: string[];
+  weaknesses?: string[];
+  risks?: string[];
+  recommendations?: string[];
+  sources?: Array<Record<string, unknown>>;
+  uncertainty_warning?: string | null;
+  requested_by?: number | null;
+  created_at?: string;
+  is_demo: boolean;
+}
+
+export interface ProjectStatusHistory {
+  id: number;
+  project_id: number;
+  from_status?: string | null;
+  to_status: string;
+  action: string;
+  actor_id?: number | null;
+  actor?: { id: number; name: string; username: string } | null;
+  reason?: string | null;
+  created_at: string;
+}
+
+export interface Project {
+  id: number;
+  company_id: number;
+  village_id: number;
+  company?: Organization;
+  village?: Village;
+  sector: Sector;
+  code: string;
+  title: string;
+  objectives: string;
+  budget_rial?: number;
+  spent_rial?: number;
+  start_date?: string | null;
+  end_date?: string | null;
+  manager_id?: number | null;
+  executor_id?: number | null;
+  supervisor_id?: number | null;
+  status: ProjectStatus;
+  progress_pct: number;
+  requires_holding_approval: boolean;
+  record_version: number;
+  classification: Classification;
+  data_source?: string | null;
+  recorded_at?: string | null;
+  validation_status?: string | null;
+  is_demo: boolean;
+  milestones?: ProjectMilestone[];
+  reports?: ProjectReport[];
+  discrepancies?: ProjectDiscrepancy[];
+  ai_evaluations?: ProjectAiEvaluation[];
+  status_histories?: ProjectStatusHistory[];
+}
+
+export interface EffectivenessBaseline {
+  id: number;
+  project_id: number;
+  baseline_income_rial: number;
+  baseline_jobs: number;
+  baseline_output_qty: number;
+  output_unit: string;
+  baseline_notes?: string | null;
+  recorded_at?: string | null;
+  is_demo: boolean;
+}
+
+export interface EffectivenessEvaluation {
+  id: number;
+  project_id: number;
+  outputs_summary: string;
+  income_before: number;
+  income_after: number;
+  jobs_created: number;
+  continuity_months: number;
+  continuity_score: number;
+  external_dependency_pct: number;
+  stakeholder_feedback_score: number;
+  self_reliance_verdict: "self_reliant" | "transitioning" | "dependent";
+  evaluated_by: number;
+  evaluator?: { id: number; name: string; username: string };
+  evaluated_at?: string | null;
+  notes?: string | null;
+  is_demo: boolean;
+}
+
+export interface ProjectEffectivenessResponse {
+  project_id: number;
+  project_title: string;
+  baseline: EffectivenessBaseline | null;
+  evaluations: EffectivenessEvaluation[];
+  computed_metrics: {
+    latest_income_growth_pct: number | null;
+    latest_self_reliance_verdict: string | null;
+    latest_external_dependency_pct: number | null;
+    latest_jobs_created: number | null;
+  };
+}
+
+export interface EffectivenessSummary {
+  total_projects: number;
+  evaluated_projects: number;
+  total_jobs_created: number;
+  avg_income_growth_pct: number;
+  avg_external_dependency_pct: number;
+  self_reliant_count: number;
+  by_verdict: Record<string, number>;
+}
+
+export interface TicketMessage {
+  id: number;
+  ticket_id: number;
+  sender_id: number;
+  sender?: { id: number; name: string; username: string };
+  body: string;
+  is_internal: boolean;
+  created_at: string;
+  is_demo: boolean;
+}
+
+export interface Ticket {
+  id: number;
+  ticket_code: string;
+  created_by: number;
+  creator?: { id: number; name: string; username: string };
+  company_id?: number | null;
+  company?: Organization | null;
+  province_id?: number | null;
+  project_id?: number | null;
+  assignee_id?: number | null;
+  assignee?: { id: number; name: string; username: string } | null;
+  category: "technical" | "financial" | "governance" | "field" | "complaint";
+  priority: "urgent" | "normal" | "suggestion";
+  subject: string;
+  description: string;
+  status: "open" | "assigned" | "in_progress" | "resolved" | "closed";
+  sla_deadline?: string | null;
+  first_response_at?: string | null;
+  resolved_at?: string | null;
+  messages?: TicketMessage[];
+  created_at: string;
+  is_demo: boolean;
+}
+
+export interface NotificationItem {
+  id: number;
+  user_id: number;
+  type: string;
+  title: string;
+  body: string;
+  entity_type?: string | null;
+  entity_id?: string | null;
+  sla_deadline?: string | null;
+  status: "unread" | "read";
+  read_at?: string | null;
+  created_at: string;
+  is_demo: boolean;
+}
+
+export interface SlaMetrics {
+  total_tickets: number;
+  open_tickets: number;
+  resolved_tickets: number;
+  overdue_tickets: number;
+  on_time_rate_pct: number;
+  avg_resolution_hours: number;
+}
+
+export interface SyncConflict {
+  id: number;
+  user_id: number;
+  user?: { id: number; name: string; username: string };
+  client_uuid: string;
+  entity_type: string;
+  entity_id: number;
+  expected_version: number;
+  actual_version: number;
+  client_payload: Record<string, unknown>;
+  server_snapshot: Record<string, unknown>;
+  status: "pending" | "accepted_client" | "kept_server" | "merged";
+  resolved_by?: number | null;
+  resolved_at?: string | null;
+  resolution_notes?: string | null;
+  created_at: string;
+  is_demo: boolean;
+}
+
+export interface DashboardData {
+  roles: string[];
+  villages_count: number;
+  selected_villages_count: number;
+  projects_count: number;
+  projects_by_status: Record<string, number>;
+  projects_by_sector: Record<string, number>;
+  avg_progress_pct: number;
+  open_discrepancies_count: number;
+  open_tickets_count: number;
+  total_budget_rial?: number;
+  total_spent_rial?: number;
+}
+
+export interface GeoFeatureProperties {
+  layer: "village" | "project";
+  entity_id?: number;
+  id?: number;
+  code?: string;
+  name?: string;
+  title?: string;
+  province_id?: number;
+  province_name?: string;
+  county_name?: string;
+  primary_sector?: Sector;
+  sector?: Sector;
+  composite_score?: number;
+  selection_status?: string;
+  population?: number;
+  water_status?: string;
+  status?: ProjectStatus;
+  progress_pct?: number;
+  company_id?: number;
+  company_name?: string;
+  village_id?: number;
+  village_name?: string;
+  budget_rial?: number;
+  spent_rial?: number;
+  is_demo?: boolean;
+}
+
+export interface GeoFeature {
+  type: "Feature";
+  id?: string;
+  geometry: {
+    type: "Point";
+    coordinates: [number, number]; // [lng, lat]
+  };
+  properties: GeoFeatureProperties;
+}
+
+export interface GeoFeatureCollection {
+  type: "FeatureCollection";
+  features: GeoFeature[];
+}
+
+export interface PublicOverview {
+  total_villages: number;
+  selected_villages: number;
+  total_public_projects: number;
+  completed_projects: number;
+  in_progress_projects: number;
+  provinces_covered: number;
+  sectors_summary: Record<string, number>;
+  demo_notice?: string;
+  is_demo: boolean;
+}
+
+export interface PublicVillage {
+  id: number;
+  code: string;
+  name: string;
+  province_name?: string | null;
+  county_name?: string | null;
+  lat: number;
+  lng: number;
+  primary_sector: Sector;
+  selection_status: string;
+  composite_score: number;
+  is_demo: boolean;
+}
+
+export interface PublicProject {
+  id: number;
+  code: string;
+  title: string;
+  objectives: string;
+  sector: Sector;
+  status: ProjectStatus;
+  progress_pct: number;
+  company_name?: string | null;
+  village_id: number;
+  village_name?: string | null;
+  province_name?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  is_demo: boolean;
+}
+
+export interface FeedbackTracking {
+  tracking_code: string;
+  category: string;
+  status: string;
+  village_name?: string | null;
+  project_title?: string | null;
+  assigned_company?: string | null;
+  public_response?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AiQueryResult {
+  answer: string;
+  sources: Array<Record<string, unknown>>;
+  confidence: number;
+  reasons: string[];
+  uncertainty_warning?: string;
+  blocked?: boolean;
+  fallback_used?: boolean;
+}
+
+export interface AnomalyScanResult {
+  scanned_reports: number;
+  anomalies_count: number;
+  anomalies: Array<{
+    report_id: number;
+    project_id: number;
+    type: string;
+    severity: string;
+    reason: string;
+  }>;
+  sources: Array<Record<string, unknown>>;
+  confidence: number;
+  reasons: string[];
+  uncertainty_warning: string;
+}
+
+export interface GisDensityRow {
+  province_id: number;
+  province_name: string;
+  center_lat: number;
+  center_lng: number;
+  villages_count: number;
+  avg_composite_score: number;
+  projects_count: number;
+  sectors: Record<Sector, number>;
+}
+
+export interface GisProvinceCompare {
+  province_a: {
+    province_id: number;
+    province_name: string;
+    villages_count: number;
+    selected_villages: number;
+    avg_composite_score: number;
+    total_population: number;
+    projects_count: number;
+    avg_project_progress: number;
+    projects_by_sector: Record<string, number>;
+  };
+  province_b: {
+    province_id: number;
+    province_name: string;
+    villages_count: number;
+    selected_villages: number;
+    avg_composite_score: number;
+    total_population: number;
+    projects_count: number;
+    avg_project_progress: number;
+    projects_by_sector: Record<string, number>;
+  };
+}

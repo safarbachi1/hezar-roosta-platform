@@ -1,0 +1,453 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, Loader2, Plus, Search } from "lucide-react";
+import { apiFetch, ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { PROJECT_STATUS_LABELS, SECTOR_LABELS, formatFaNumber, formatRial } from "@/lib/persian";
+import { Organization, Project, Province, Village } from "@/lib/types";
+import { AppShell } from "@/components/layout/AppShell";
+import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
+import { Card } from "@/components/ui/Card";
+import { Modal } from "@/components/ui/Modal";
+
+export default function ProjectsPage() {
+  const { user, hasRole, canViewFinancials } = useAuth();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [provinces, setProvinces] = useState<Province[]>([]);
+  const [villages, setVillages] = useState<Village[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filters
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sectorFilter, setSectorFilter] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("");
+  const [provinceFilter, setProvinceFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Create Modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    company_id: "",
+    village_id: "",
+    sector: "agriculture",
+    title: "",
+    objectives: "",
+    budget_rial: "2000000000",
+    start_date: "",
+    end_date: "",
+    classification: "internal",
+  });
+
+  const canCreate = hasRole(["holding_admin", "holding_exec", "company_ceo", "company_pm"]);
+
+  const loadProjects = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      params.set("per_page", "50");
+      if (statusFilter) params.set("status", statusFilter);
+      if (sectorFilter) params.set("sector", sectorFilter);
+      if (companyFilter) params.set("company_id", companyFilter);
+      if (provinceFilter) params.set("province_id", provinceFilter);
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+
+      const res = await apiFetch<Project[]>(`/projects?${params.toString()}`);
+      setProjects(res.data || []);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در دریافت فهرست پروژه‌ها.");
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, sectorFilter, companyFilter, provinceFilter, searchQuery]);
+
+  useEffect(() => {
+    if (!user) return;
+    Promise.all([
+      apiFetch<Organization[]>("/iam/organizations"),
+      apiFetch<Province[]>("/iam/provinces"),
+      apiFetch<Village[]>("/villages?per_page=100"),
+    ])
+      .then(([orgRes, provRes, vilRes]) => {
+        setOrganizations((orgRes.data || []).filter((o) => o.type === "subsidiary"));
+        setProvinces(provRes.data || []);
+        setVillages(vilRes.data || []);
+      })
+      .catch(() => {});
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setTimeout(() => {
+      void loadProjects();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [user, loadProjects]);
+
+  async function handleCreateProposal(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setCreateError(null);
+    try {
+      await apiFetch<Project>("/projects", {
+        method: "POST",
+        body: {
+          company_id: Number(form.company_id),
+          village_id: Number(form.village_id),
+          sector: form.sector,
+          title: form.title,
+          objectives: form.objectives,
+          budget_rial: Number(form.budget_rial),
+          start_date: form.start_date || null,
+          end_date: form.end_date || null,
+          classification: form.classification,
+        },
+      });
+      setCreateOpen(false);
+      setForm({
+        company_id: "",
+        village_id: "",
+        sector: "agriculture",
+        title: "",
+        objectives: "",
+        budget_rial: "2000000000",
+        start_date: "",
+        end_date: "",
+        classification: "internal",
+      });
+      await loadProjects();
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "خطا در ثبت پیشنهاد پروژه.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <AppShell
+      title="مدیریت عملیات و چرخه عمر پروژه‌ها"
+      subtitle="پروژه‌های در دسترس بر اساس محدوده دسترسی سازمانی و استانی (RBAC + ABAC)"
+      actions={
+        canCreate && (
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            <Plus className="h-4 w-4" />
+            ثبت پیشنهاد طرح جدید
+          </button>
+        )
+      }
+    >
+      <Card>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 right-3 h-4 w-4 text-[var(--text-secondary)]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجوی عنوان یا کد پروژه..."
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] py-2 pr-9 pl-3 text-xs outline-none focus:border-emerald-500"
+            />
+          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+          >
+            <option value="">همه وضعیت‌ها</option>
+            {Object.entries(PROJECT_STATUS_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sectorFilter}
+            onChange={(e) => setSectorFilter(e.target.value)}
+            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+          >
+            <option value="">همه بخش‌ها</option>
+            {Object.entries(SECTOR_LABELS)
+              .filter(([k]) => k !== "holding")
+              .map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+          </select>
+          <select
+            value={companyFilter}
+            onChange={(e) => setCompanyFilter(e.target.value)}
+            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+          >
+            <option value="">همه شرکت‌های تابعه</option>
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={provinceFilter}
+            onChange={(e) => setProvinceFilter(e.target.value)}
+            className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+          >
+            <option value="">همه استان‌ها</option>
+            {provinces.map((prov) => (
+              <option key={prov.id} value={prov.id}>
+                {prov.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </Card>
+
+      {error && <AlertBox variant="error">{error}</AlertBox>}
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+        </div>
+      ) : projects.length === 0 ? (
+        <Card>
+          <p className="py-10 text-center text-sm text-[var(--text-secondary)]">
+            پروژه‌ای در محدوده دسترسی یا با فیلتر انتخابی یافت نشد.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {projects.map((p) => (
+            <div
+              key={p.id}
+              className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-sm transition hover:border-emerald-400"
+            >
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <SectorBadge sector={p.sector} />
+                    <StatusBadge status={p.status} />
+                    <ClassificationBadge classification={p.classification} />
+                  </div>
+                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">{p.code}</span>
+                </div>
+
+                <h3 className="mt-3 text-base font-extrabold text-[var(--text-primary)]">{p.title}</h3>
+                <p className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">{p.objectives}</p>
+
+                <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[var(--bg-canvas)] p-3 text-xs">
+                  <div>
+                    <span className="text-[var(--text-secondary)]">شرکت: </span>
+                    <strong className="text-[var(--text-primary)]">{p.company?.name || `#${p.company_id}`}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[var(--text-secondary)]">روستا: </span>
+                    <strong className="text-[var(--text-primary)]">
+                      {p.village?.name} ({p.village?.province?.name})
+                    </strong>
+                  </div>
+                  {canViewFinancials() && p.budget_rial !== undefined && (
+                    <>
+                      <div>
+                        <span className="text-[var(--text-secondary)]">بودجه مصوب: </span>
+                        <strong>{formatRial(p.budget_rial)}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-secondary)]">هزینه ثبت‌شده: </span>
+                        <strong>{formatRial(p.spent_rial)}</strong>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-[var(--text-secondary)]">پیشرفت فیزیکی</span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                      {formatFaNumber(p.progress_pct, 1)}٪
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                    <div
+                      className="h-full rounded-full bg-emerald-600"
+                      style={{ width: `${Math.min(100, p.progress_pct)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  {p.requires_holding_approval ? (
+                    <span className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                      نیازمند تصویب هلدینگ
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-[var(--text-secondary)]">
+                      نسخه #{formatFaNumber(p.record_version)}
+                    </span>
+                  )}
+                  <Link
+                    href={`/projects/${p.id}`}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    مدیریت و جزئیات
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Create Proposal Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="ثبت پیشنهاد پروژه جدید"
+        subtitle="پس از ثبت، طرح در وضعیت پیش‌نویس ایجاد می‌شود و قابل ارسال برای تصویب و ارزیابی AI است."
+      >
+        <form onSubmit={handleCreateProposal} className="space-y-3.5 text-xs">
+          {createError && <AlertBox variant="error">{createError}</AlertBox>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">شرکت تابعه مجری *</label>
+              <select
+                required
+                value={form.company_id}
+                onChange={(e) => setForm({ ...form, company_id: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="">انتخاب شرکت...</option>
+                {organizations.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">روستای هدف *</label>
+              <select
+                required
+                value={form.village_id}
+                onChange={(e) => setForm({ ...form, village_id: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="">انتخاب روستا...</option>
+                {villages.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name} ({v.province?.name})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">بخش اقتصادی *</label>
+              <select
+                value={form.sector}
+                onChange={(e) => setForm({ ...form, sector: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="agriculture">کشاورزی</option>
+                <option value="livestock">دامپروری</option>
+                <option value="fisheries">شیلات</option>
+                <option value="tourism">گردشگری</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">سطح محرمانگی</label>
+              <select
+                value={form.classification}
+                onChange={(e) => setForm({ ...form, classification: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="public">عمومی (قابل انتشار در درگاه مردم)</option>
+                <option value="internal">داخلی</option>
+                <option value="confidential">محرمانه</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-semibold">عنوان طرح *</label>
+            <input
+              required
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block font-semibold">اهداف و شرح اقتصادی طرح *</label>
+            <textarea
+              required
+              rows={3}
+              value={form.objectives}
+              onChange={(e) => setForm({ ...form, objectives: e.target.value })}
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block font-semibold">بودجه پیشنهادی (ریال) *</label>
+              <input
+                required
+                type="number"
+                min={1000000}
+                value={form.budget_rial}
+                onChange={(e) => setForm({ ...form, budget_rial: e.target.value })}
+                dir="ltr"
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">تاریخ شروع</label>
+              <input
+                type="date"
+                value={form.start_date}
+                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                dir="ltr"
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">تاریخ پایان</label>
+              <input
+                type="date"
+                value={form.end_date}
+                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                dir="ltr"
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={creating}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+            ثبت پیش‌نویس پروژه
+          </button>
+        </form>
+      </Modal>
+    </AppShell>
+  );
+}

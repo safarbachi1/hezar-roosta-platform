@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f4f7f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef3f7;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border-color: #dbe3eb;
+  --brand-emerald: #059669;
+  --brand-sky: #0284c7;
+}
+
+.dark {
+  --bg-canvas: #09111a;
+  --bg-surface: #111c2a;
+  --bg-subtle: #182738;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --border-color: #24364b;
+  --brand-emerald: #10b981;
+  --brand-sky: #38bdf8;
+}
+
+@theme inline {
+  --font-sans: var(--font-vazirmatn), "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html {
+  direction: rtl;
+  font-family: var(--font-vazirmatn), "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-vazirmatn), "Vazirmatn", "Tahoma", "Segoe UI", system-ui, sans-serif;
+  line-height: 1.7;
+  overflow-x: hidden;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Leaflet RTL popup fix */
+.leaflet-container {
+  font-family: var(--font-vazirmatn), "Vazirmatn", "Tahoma", sans-serif !important;
+  z-index: 1;
+}
+
+.leaflet-popup-content {
+  direction: rtl;
+  text-align: right;
+  margin: 10px 14px;
+}
+
+/* Print Stylesheet for Executive Reports */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .no-print,
+  aside,
+  header,
+  nav,
+  button.print-hide {
+    display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Modules\PublicPortal\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\AIProxy\Services\AiGatewayService;
+use App\Modules\IAM\Models\Organization;
+use App\Modules\Projects\Models\Project;
+use App\Modules\PublicPortal\Models\PublicFeedback;
+use App\Modules\PublicPortal\Transformers\PublicAllowlistTransformer;
+use App\Modules\Villages\Models\Village;
+use App\Support\ApiResponse;
+use App\Support\SpatialHelper;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+class PublicPortalController extends Controller
+{
+    public function __construct(private readonly AiGatewayService $aiGateway)
+    {
+    }
+
+    public function overview(): JsonResponse
+    {
+        $publicProjects = Project::where('classification', '!=', 'confidential');
+        $publicVillages = Village::where('classification', '!=', 'confidential');
+
+        return ApiResponse::success([
+            'total_villages' => (clone $publicVillages)->count(),
+            'selected_villages' => (clone $publicVillages)->where('selection_status', 'selected')->count(),
+            'total_public_projects' => (clone $publicProjects)->count(),
+            'completed_projects' => (clone $publicProjects)->where('status', 'completed')->count(),
+            'in_progress_projects' => (clone $publicProjects)->where('status', 'in_progress')->count(),
+            'provinces_covered' => (clone $publicVillages)->distinct('province_id')->count('province_id'),
+            'sectors_summary' => (clone $publicProjects)->selectRaw('sector, count(*) as count')->groupBy('sector')->pluck('count', 'sector'),
+            'demo_notice' => 'داده‌های نمونه با برچسب آزمایشی (Demo) نمایش داده می‌شوند.',
+            'is_demo' => true,
+        ]);
+    }
+
+    public function map(): JsonResponse
+    {
+        $villages = Village::query()
+            ->with('province:id,name')
+            ->where('classification', '!=', 'confidential')
+            ->get();
+
+        $projects = Project::query()
+            ->with(['village.province', 'company:id,name'])
+            ->where('classification', '!=', 'confidential')
+            ->get();
+
+        $features = [];
+        foreach ($villages as $village) {
+            $props = PublicAllowlistTransformer::village($village);
+            $props['layer'] = 'village';
+            $features[] = SpatialHelper::toPointFeature((float) $village->lat, (float) $village->lng, $props, 'village-' . $village->id);
+        }
+
+        foreach ($projects as $project) {
+            if (! $project->village) {
+                continue;
+            }
+            $props = PublicAllowlistTransformer::project($project);
+            $props['layer'] = 'project';
+            $features[] = SpatialHelper::toPointFeature(
+                (float) $project->village->lat,
+                (float) $project->village->lng,
+                $props,
+                'project-' . $project->id
+            );
+        }
+
+        return ApiResponse::success(SpatialHelper::toFeatureCollection($features));
+    }
+
+    public function villages(Request $request): JsonResponse
+    {
+        $query = Village::query()
+            ->with(['province:id,name', 'county:id,name'])
+            ->where('classification', '!=', 'confidential');
+
+        if ($provinceId = $request->input('province_id')) {
+            $query->where('province_id', (int) $provinceId);
+        }
+        if ($sector = $request->input('sector')) {
+            $query->where('primary_sector', $sector);
+        }
+
+        $villages = $query->orderByDesc('composite_score')->paginate((int) $request->input('per_page', 20));
+        $items = collect($villages->items())->map(fn (Village $v) => PublicAllowlistTransformer::village($v));
+
+        return ApiResponse::success($items, [
+            'page' => $villages->currentPage(),
+            'total' => $villages->total(),
+        ]);
+    }
+
+    public function showVillage(int $id): JsonResponse
+    {
+        $village = Village::with(['province:id,name', 'county:id,name'])
+            ->where('classification', '!=', 'confidential')
+            ->findOrFail($id);
+
+        return ApiResponse::success(PublicAllowlistTransformer::village($village));
+    }
+
+    public function projects(Request $request): JsonResponse
+    {
+        $query = Project::query()
+            ->with(['company:id,name', 'village.province'])
+            ->where('classification', '!=', 'confidential');
+
+        if ($sector = $request->input('sector')) {
+            $query->where('sector', $sector);
+        }
+        if ($status = $request->input('status')) {
+            $query->where('status', $status);
+        }
+
+        $projects = $query->orderByDesc('id')->paginate((int) $request->input('per_page', 20));
+        $items = collect($projects->items())->map(fn (Project $p) => PublicAllowlistTransformer::project($p));
+
+        return ApiResponse::success($items, [
+            'page' => $projects->currentPage(),
+            'total' => $projects->total(),
+        ]);
+    }
+
+    public function showProject(int $id): JsonResponse
+    {
+        $project = Project::with(['company:id,name', 'village.province'])
+            ->where('classification', '!=', 'confidential')
+            ->findOrFail($id);
+
+        return ApiResponse::success(PublicAllowlistTransformer::project($project));
+    }
+
+    public function submitFeedback(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'village_id' => ['nullable', 'integer', 'exists:villages,id'],
+            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'category' => ['required', 'in:suggestion,complaint,question,appreciation'],
+            'message' => ['required', 'string', 'min:5', 'max:2000'],
+            'reporter_name' => ['nullable', 'string', 'max:120'],
+            'reporter_contact' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $aiAnalysis = $this->aiGateway->analyzeFeedback($validated['message'], $validated['category']);
+        $suggestedSector = $aiAnalysis['suggested_sector'] ?? null;
+        $assignedCompany = $suggestedSector
+            ? Organization::where('type', 'subsidiary')->where('sector', $suggestedSector)->first()
+            : null;
+
+        $trackingCode = 'HR-1405-' . strtoupper(Str::random(4));
+        while (PublicFeedback::where('tracking_code', $trackingCode)->exists()) {
+            $trackingCode = 'HR-1405-' . strtoupper(Str::random(4));
+        }
+
+        $feedback = PublicFeedback::create([
+            'tracking_code' => $trackingCode,
+            'village_id' => $validated['village_id'] ?? null,
+            'project_id' => $validated['project_id'] ?? null,
+            'category' => $validated['category'],
+            'message' => $validated['message'],
+            'reporter_name' => $validated['reporter_name'] ?? null,
+            'reporter_contact' => $validated['reporter_contact'] ?? null,
+            'status' => $assignedCompany ? 'assigned' : 'received',
+            'assigned_company_id' => $assignedCompany?->id,
+            'ai_analysis_json' => $aiAnalysis,
+            'is_demo' => false,
+        ]);
+
+        return ApiResponse::success([
+            'tracking_code' => $feedback->tracking_code,
+            'status' => $feedback->status,
+            'assigned_company' => $assignedCompany?->name,
+            'created_at' => $feedback->created_at?->toIso8601String(),
+        ], [], 201);
+    }
+
+    public function trackFeedback(string $trackingCode): JsonResponse
+    {
+        $feedback = PublicFeedback::with(['village:id,name', 'project:id,title', 'assignedCompany:id,name'])
+            ->where('tracking_code', $trackingCode)
+            ->firstOrFail();
+
+        return ApiResponse::success(PublicAllowlistTransformer::feedbackTracking($feedback));
+    }
+
+    public function aiAsk(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'query' => ['required', 'string', 'min:2', 'max:1000'],
+        ]);
+
+        $result = $this->aiGateway->ragQuery($validated['query'], null, 'public');
+
+        return ApiResponse::success($result);
+    }
+}
