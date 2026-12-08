@@ -64,6 +64,7 @@ export const ROLE_LABELS: Record<string, string> = {
   supervisor: "ناظر فنی و کیفیت",
   evaluator: "ارزیاب اثربخشی و پایداری",
   support_agent: "کارشناس پشتیبانی و SLA",
+  public_user: "کاربر عادی / شهروند",
 };
 
 export const WATER_STATUS_LABELS: Record<string, string> = {

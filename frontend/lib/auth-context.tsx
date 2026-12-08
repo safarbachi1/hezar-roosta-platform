@@ -16,6 +16,14 @@ interface AuthContextValue {
   refreshMe: () => Promise<boolean>;
   login: (identifier: string, password: string, mfaCode?: string) => Promise<LoginResult>;
   verifyMfa: (challengeToken: string, code: string) => Promise<LoginResult>;
+  registerAccount: (payload: {
+    name: string;
+    username: string;
+    phone: string;
+    email?: string;
+    password: string;
+  }) => Promise<LoginResult>;
+  verifySmsOtp: (phone: string, code: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   hasRole: (target: string | string[]) => boolean;
   hasPermission: (perm: string) => boolean;
@@ -132,6 +140,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshMe]
   );
 
+  const registerAccount = useCallback(
+    async (payload: {
+      name: string;
+      username: string;
+      phone: string;
+      email?: string;
+      password: string;
+    }): Promise<LoginResult> => {
+      const res = await apiFetch<LoginResult>("/auth/register", {
+        method: "POST",
+        body: payload,
+        token: null,
+      });
+
+      if (res.data.token) {
+        setStoredToken(res.data.token);
+        setToken(res.data.token);
+        setUser(res.data.user);
+        setRoles(res.data.roles || []);
+        setScopes(res.data.scopes || null);
+        await refreshMe();
+      }
+      return res.data;
+    },
+    [refreshMe]
+  );
+
+  const verifySmsOtp = useCallback(
+    async (phone: string, code: string): Promise<LoginResult> => {
+      const res = await apiFetch<LoginResult>("/auth/otp/verify", {
+        method: "POST",
+        body: { phone, code },
+        token: null,
+      });
+
+      if (res.data.token) {
+        setStoredToken(res.data.token);
+        setToken(res.data.token);
+        setUser(res.data.user);
+        setRoles(res.data.roles || []);
+        setScopes(res.data.scopes || null);
+        await refreshMe();
+      }
+      return res.data;
+    },
+    [refreshMe]
+  );
+
   const logout = useCallback(async () => {
     try {
       if (token) {
@@ -186,6 +242,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshMe,
         login,
         verifyMfa,
+        registerAccount,
+        verifySmsOtp,
         logout,
         hasRole,
         hasPermission,

@@ -4,7 +4,90 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Filter, Loader2, Printer } from "lucide-react";
 import { apiFetch, ApiError, downloadReportExport } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { PROJECT_STATUS_LABELS, SECTOR_LABELS, formatFaNumber } from "@/lib/persian";
+import {
+  INSPECTION_STATUS_LABELS,
+  PROJECT_STATUS_LABELS,
+  ROLE_LABELS,
+  SECTOR_LABELS,
+  SELECTION_STATUS_LABELS,
+  SEVERITY_LABELS,
+  WATER_STATUS_LABELS,
+  formatFaDate,
+  formatFaNumber,
+  formatRial,
+} from "@/lib/persian";
+
+const REPORT_COL_LABELS: Record<string, string> = {
+  id: "شناسه",
+  code: "کد",
+  title: "عنوان",
+  name: "نام",
+  display_name: "عنوان فارسی",
+  username: "نام کاربری",
+  email: "ایمیل",
+  phone: "شماره موبایل",
+  company: "شرکت مجری",
+  province: "استان",
+  county: "شهرستان",
+  village: "روستا",
+  sector: "حوزه تخصصی",
+  primary_sector: "بخش غالب",
+  status: "وضعیت",
+  selection_status: "وضعیت انتخاب",
+  inspection_status: "وضعیت بازرسی",
+  progress_pct: "پیشرفت فیزیکی (٪)",
+  physical_progress: "پیشرفت فیزیکی (٪)",
+  classification: "سطح محرمانگی",
+  budget_rial: "بودجه مصوب (ریال)",
+  spent_rial: "هزینه‌کرد (ریال)",
+  population: "جمعیت",
+  active_workforce: "نیروی کار فعال",
+  water_status: "وضعیت آب",
+  composite_score: "امتیاز ترکیبی",
+  type: "نوع",
+  national_id: "شناسه ملی",
+  description: "توضیحات",
+  roles: "نقش‌ها",
+  permissions_count: "تعداد مجوزها",
+  is_active: "فعال",
+  mfa_enabled: "احراز دومرحله‌ای",
+  severity: "شدت",
+  report_type: "نوع گزارش",
+  created_at: "تاریخ ثبت",
+  income_change_pct: "تغییر درآمد (٪)",
+  jobs_created: "اشتغال ایجادشده",
+  sustainability_score: "امتیاز پایداری",
+};
+
+const CLASSIFICATION_LABELS: Record<string, string> = {
+  public: "عمومی",
+  internal: "داخلی",
+  confidential: "محرمانه",
+};
+
+function formatReportCell(col: string, val: unknown): string {
+  if (val === null || val === undefined || val === "") return "—";
+  if (typeof val === "boolean") return val ? "بله" : "خیر";
+  const s = String(val);
+  if (col === "sector" || col === "primary_sector") return SECTOR_LABELS[s] || s;
+  if (col === "status") return PROJECT_STATUS_LABELS[s] || INSPECTION_STATUS_LABELS[s] || s;
+  if (col === "inspection_status") return INSPECTION_STATUS_LABELS[s] || s;
+  if (col === "selection_status") return SELECTION_STATUS_LABELS[s] || s;
+  if (col === "water_status") return WATER_STATUS_LABELS[s] || s;
+  if (col === "classification") return CLASSIFICATION_LABELS[s] || s;
+  if (col === "severity") return SEVERITY_LABELS[s] || s;
+  if (col === "type") return s === "holding" ? "هلدینگ" : s === "subsidiary" ? "شرکت تابعه" : s;
+  if (col === "roles") {
+    return s
+      .split(",")
+      .map((r) => ROLE_LABELS[r.trim()] || r.trim())
+      .join("، ");
+  }
+  if (col === "budget_rial" || col === "spent_rial") return formatRial(Number(val));
+  if (col === "created_at") return formatFaDate(s);
+  if (typeof val === "number") return formatFaNumber(val, col.includes("pct") || col.includes("score") ? 1 : 0);
+  return s;
+}
 import { Organization, Province } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox } from "@/components/ui/Badge";
@@ -289,8 +372,8 @@ export default function ReportsCenterPage() {
               <thead className="sticky top-0 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                 <tr>
                   {columns.map((col) => (
-                    <th key={col} className="whitespace-nowrap py-2.5 px-3 font-mono text-[11px]">
-                      {col}
+                    <th key={col} className="whitespace-nowrap py-2.5 px-3 text-[11px] font-bold">
+                      {REPORT_COL_LABELS[col] || col}
                     </th>
                   ))}
                 </tr>
@@ -300,7 +383,7 @@ export default function ReportsCenterPage() {
                   <tr key={idx} className="hover:bg-[var(--bg-subtle)]/50">
                     {columns.map((col) => (
                       <td key={col} className="whitespace-nowrap py-2.5 px-3">
-                        {row[col] === null || row[col] === undefined ? "—" : String(row[col])}
+                        {formatReportCell(col, row[col])}
                       </td>
                     ))}
                   </tr>

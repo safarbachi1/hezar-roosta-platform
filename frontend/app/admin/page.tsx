@@ -12,6 +12,7 @@ import {
   Key,
   Loader2,
   Lock,
+  MessageSquare,
   Network,
   Pencil,
   Plus,
@@ -96,7 +97,23 @@ function AdminPageContent() {
 
   // Create User Modal
   const [createUserOpen, setCreateUserOpen] = useState(false);
-  const [newUser, setNewUser] = useState({ name: "", username: "", email: "", password: "", mfa_enabled: false });
+  const [newUser, setNewUser] = useState({ name: "", username: "", email: "", phone: "", password: "", mfa_enabled: false });
+
+  // Edit User & Send SMS Modals
+  const [editUserTarget, setEditUserTarget] = useState<PlatformUser | null>(null);
+  const [editUserForm, setEditUserForm] = useState({
+    name: "",
+    username: "",
+    email: "",
+    phone: "",
+    password: "",
+    mfa_enabled: false,
+    is_active: true,
+  });
+  const [savingEditUser, setSavingEditUser] = useState(false);
+  const [smsUserTarget, setSmsUserTarget] = useState<PlatformUser | null>(null);
+  const [smsMessage, setSmsMessage] = useState("");
+  const [sendingUserSms, setSendingUserSms] = useState(false);
 
   // Assign Role / Village Lead (کمربسته) Modal
   const [assignTarget, setAssignTarget] = useState<PlatformUser | null>(null);
@@ -225,7 +242,7 @@ function AdminPageContent() {
         body: newUser,
       });
       setCreateUserOpen(false);
-      setNewUser({ name: "", username: "", email: "", password: "", mfa_enabled: false });
+      setNewUser({ name: "", username: "", email: "", phone: "", password: "", mfa_enabled: false });
       setFeedback("کاربر جدید ایجاد شد؛ اکنون می‌توانید نقش، روستا یا پروژه را به او منتسب کنید.");
       await loadAll();
     } catch (err) {
@@ -315,6 +332,54 @@ function AdminPageContent() {
       await loadAll();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در تغییر وضعیت کاربر.");
+    }
+  }
+
+  async function handleSaveEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUserTarget) return;
+    setSavingEditUser(true);
+    setError(null);
+    try {
+      await apiFetch(`/iam/users/${editUserTarget.id}`, {
+        method: "PUT",
+        body: {
+          name: editUserForm.name,
+          username: editUserForm.username,
+          email: editUserForm.email,
+          phone: editUserForm.phone || null,
+          mfa_enabled: editUserForm.mfa_enabled,
+          is_active: editUserForm.is_active,
+          ...(editUserForm.password.trim() ? { password: editUserForm.password.trim() } : {}),
+        },
+      });
+      setEditUserTarget(null);
+      setFeedback(`اطلاعات کاربر «${editUserForm.name}» با موفقیت ویرایش شد.`);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ویرایش اطلاعات کاربر.");
+    } finally {
+      setSavingEditUser(false);
+    }
+  }
+
+  async function handleSendUserSms(e: React.FormEvent) {
+    e.preventDefault();
+    if (!smsUserTarget || !smsMessage.trim()) return;
+    setSendingUserSms(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ message: string }>(`/iam/users/${smsUserTarget.id}/send-sms`, {
+        method: "POST",
+        body: { message: smsMessage.trim() },
+      });
+      setSmsUserTarget(null);
+      setSmsMessage("");
+      setFeedback(res.data?.message || "پیامک به کاربر ارسال شد.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ارسال پیامک به کاربر.");
+    } finally {
+      setSendingUserSms(false);
     }
   }
 
@@ -746,7 +811,9 @@ function AdminPageContent() {
                           <td className="py-3 px-3 font-bold">{u.name}</td>
                           <td className="py-3 px-3 font-mono text-[11px]">
                             <div>{u.email}</div>
-                            <div className="text-[var(--text-secondary)]">{u.username}</div>
+                            <div className="text-[var(--text-secondary)]">
+                              {u.username} {u.phone ? `• ${u.phone}` : ""}
+                            </div>
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex flex-wrap gap-1">
@@ -791,6 +858,38 @@ function AdminPageContent() {
                           </td>
                           <td className="py-3 px-3">
                             <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditUserTarget(u);
+                                  setEditUserForm({
+                                    name: u.name,
+                                    username: u.username,
+                                    email: u.email,
+                                    phone: u.phone || "",
+                                    password: "",
+                                    mfa_enabled: Boolean(u.mfa_enabled),
+                                    is_active: u.is_active ?? true,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] px-2.5 py-1 text-[11px] font-bold hover:bg-[var(--bg-subtle)]"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-amber-600" />
+                                ویرایش
+                              </button>
+                              {u.phone && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSmsUserTarget(u);
+                                    setSmsMessage("");
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
+                                >
+                                  <MessageSquare className="h-3.5 w-3.5" />
+                                  پیامک
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1479,6 +1578,113 @@ function AdminPageContent() {
           >
             {savingOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {editingOrg ? "ذخیره تغییرات سازمان" : "ثبت واحد سازمانی جدید"}
+          </button>
+        </form>
+      </Modal>
+
+      {/* Edit User Modal */}
+      <Modal
+        open={Boolean(editUserTarget)}
+        onClose={() => setEditUserTarget(null)}
+        title={editUserTarget ? `ویرایش مشخصات کاربر: ${editUserTarget.name}` : ""}
+      >
+        <form onSubmit={handleSaveEditUser} className="space-y-3 text-xs">
+          <input
+            required
+            type="text"
+            value={editUserForm.name}
+            onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })}
+            placeholder="نام و نام خانوادگی"
+            className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              required
+              type="text"
+              value={editUserForm.username}
+              onChange={(e) => setEditUserForm({ ...editUserForm, username: e.target.value })}
+              placeholder="نام کاربری"
+              dir="ltr"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+            />
+            <input
+              type="text"
+              value={editUserForm.phone}
+              onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })}
+              placeholder="شماره موبایل (0912...)"
+              dir="ltr"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+            />
+          </div>
+          <input
+            required
+            type="email"
+            value={editUserForm.email}
+            onChange={(e) => setEditUserForm({ ...editUserForm, email: e.target.value })}
+            placeholder="ایمیل"
+            dir="ltr"
+            className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+          />
+          <input
+            type="password"
+            value={editUserForm.password}
+            onChange={(e) => setEditUserForm({ ...editUserForm, password: e.target.value })}
+            placeholder="رمز عبور جدید (در صورت عدم تغییر خالی بگذارید)"
+            dir="ltr"
+            className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+          />
+          <div className="flex flex-wrap gap-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={editUserForm.is_active}
+                onChange={(e) => setEditUserForm({ ...editUserForm, is_active: e.target.checked })}
+              />
+              حساب فعال است
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={editUserForm.mfa_enabled}
+                onChange={(e) => setEditUserForm({ ...editUserForm, mfa_enabled: e.target.checked })}
+              />
+              احراز هویت دومرحله‌ای (MFA)
+            </label>
+          </div>
+          <button
+            type="submit"
+            disabled={savingEditUser}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {savingEditUser ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            ذخیره تغییرات کاربر
+          </button>
+        </form>
+      </Modal>
+
+      {/* Send Direct SMS to User Modal */}
+      <Modal
+        open={Boolean(smsUserTarget)}
+        onClose={() => setSmsUserTarget(null)}
+        title={smsUserTarget ? `ارسال پیامک به ${smsUserTarget.name}` : ""}
+        subtitle={smsUserTarget?.phone ? `شماره گیرنده: ${smsUserTarget.phone}` : undefined}
+      >
+        <form onSubmit={handleSendUserSms} className="space-y-3 text-xs">
+          <textarea
+            required
+            rows={4}
+            value={smsMessage}
+            onChange={(e) => setSmsMessage(e.target.value)}
+            placeholder="متن پیامک جهت ارسال به کاربر..."
+            className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+          />
+          <button
+            type="submit"
+            disabled={sendingUserSms}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {sendingUserSms ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquare className="h-4 w-4" />}
+            ارسال پیامک از طریق درگاه فعال
           </button>
         </form>
       </Modal>

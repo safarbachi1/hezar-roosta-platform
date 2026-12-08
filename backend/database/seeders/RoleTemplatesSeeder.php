@@ -28,6 +28,11 @@ class RoleTemplatesSeeder extends Seeder
                 'description' => 'راهبری عملیات و هماهنگی نماینده‌های شهرستان‌ها و کمربسته‌های استان',
                 'permissions' => ['villages.view', 'villages.manage', 'projects.view', 'projects.approve', 'reports.inspect', 'support.manage'],
             ],
+            'public_user' => [
+                'display_name' => 'کاربر عادی / شهروند',
+                'description' => 'دسترسی محدود به مشاهده اطلاعات عمومی، ثبت پیشنهاد، تیکت پشتیبانی و پیگیری وضعیت',
+                'permissions' => ['villages.view', 'projects.view'],
+            ],
         ];
 
         foreach ($templates as $name => $spec) {

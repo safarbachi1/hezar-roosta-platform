@@ -12,6 +12,7 @@ use App\Modules\PublicPortal\Transformers\PublicAllowlistTransformer;
 use App\Modules\Villages\Models\Village;
 use App\Support\ApiResponse;
 use App\Support\OpenAiClientService;
+use App\Support\SmsGatewayService;
 use App\Support\SpatialHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -365,6 +366,13 @@ class PublicPortalController extends Controller
             'ai_analysis_json' => $aiAnalysis,
             'is_demo' => false,
         ]);
+
+        if (! empty($validated['reporter_contact']) && preg_match('/^(?:\+98|0)9\d{9}$/', trim($validated['reporter_contact']))) {
+            app(SmsGatewayService::class)->sendSms(
+                trim($validated['reporter_contact']),
+                "پیشنهاد/پیام شما در طرح هزار روستا ثبت شد. کد رهگیری: {$feedback->tracking_code}"
+            );
+        }
 
         return ApiResponse::success([
             'tracking_code' => $feedback->tracking_code,

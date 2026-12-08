@@ -13,6 +13,7 @@ use App\Modules\IAM\Models\UserRoleAssignment;
 use App\Support\AbacScope;
 use App\Support\ApiResponse;
 use App\Support\AuditLogger;
+use App\Support\SmsGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -229,6 +230,72 @@ class IamController extends Controller
         AuditLogger::log('user.created', $request->user()->id, 'user', $user->id, ['username' => $user->username], $request, 201);
 
         return ApiResponse::success($user, [], 201);
+    }
+
+    public function updateUser(Request $request, int $id): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'company_ceo'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'ویرایش اطلاعات کاربران فقط برای مدیر هلدینگ یا مدیرعامل مجاز است.', [], 403);
+        }
+
+        $target = User::findOrFail($id);
+        $validated = $request->validate([
+            'name' => ['sometimes', 'string', 'max:120'],
+            'username' => ['sometimes', 'string', 'max:64', 'unique:users,username,' . $target->id],
+            'email' => ['sometimes', 'email', 'unique:users,email,' . $target->id],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'mfa_enabled' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
+            'password' => ['nullable', 'string', 'min:8'],
+        ]);
+
+        $updates = array_filter([
+            'name' => $validated['name'] ?? null,
+            'username' => $validated['username'] ?? null,
+            'email' => $validated['email'] ?? null,
+            'phone' => array_key_exists('phone', $validated) ? $validated['phone'] : null,
+            'mfa_enabled' => array_key_exists('mfa_enabled', $validated) ? (bool) $validated['mfa_enabled'] : null,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : null,
+        ], fn ($v) => $v !== null);
+
+        if (! empty($validated['password'])) {
+            $updates['password'] = Hash::make($validated['password']);
+        }
+
+        $target->update($updates);
+        if (array_key_exists('is_active', $updates) && ! $updates['is_active']) {
+            $target->tokens()->delete();
+        }
+
+        AuditLogger::log('user.updated', $request->user()->id, 'user', $target->id, ['fields' => array_keys($updates)], $request, 200);
+
+        return ApiResponse::success($target->fresh());
+    }
+
+    public function sendUserSms(Request $request, int $id): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec', 'company_ceo', 'support_agent'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'شما مجوز ارسال پیامک به کاربران را ندارید.', [], 403);
+        }
+
+        $target = User::findOrFail($id);
+        if (! $target->phone) {
+            return ApiResponse::error('NO_PHONE', 'برای این کاربر شماره موبایل ثبت نشده است.', [], 422);
+        }
+
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $res = app(SmsGatewayService::class)->sendSms($target->phone, $validated['message']);
+        AuditLogger::log('user.sms_sent', $request->user()->id, 'user', $target->id, [
+            'mode' => $res['mode'] ?? 'sandbox',
+            'sent' => $res['sent'] ?? false,
+        ], $request, 200);
+
+        return ApiResponse::success($res);
     }
 
     public function updateAssignments(Request $request, int $id): JsonResponse

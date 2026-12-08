@@ -5,12 +5,16 @@ namespace App\Modules\IAM\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\IAM\Models\MfaChallenge;
+use App\Modules\IAM\Models\Role;
+use App\Modules\IAM\Models\UserRoleAssignment;
 use App\Support\AbacScope;
 use App\Support\ApiResponse;
 use App\Support\AuditLogger;
+use App\Support\SmsGatewayService;
 use App\Support\TotpHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -135,6 +139,111 @@ class AuthController extends Controller
         $scope = AbacScope::forUser($user);
 
         return $this->issueSessionResponse($user, $scope, $request, 'auth.mfa_verified');
+    }
+
+    public function register(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'min:3', 'max:64', 'unique:users,username'],
+            'phone' => ['required', 'string', 'min:10', 'max:20', 'unique:users,phone'],
+            'email' => ['nullable', 'email', 'max:160', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        $email = $validated['email'] ?: ($validated['username'] . '@citizen.hezarroosta.ir');
+        if (User::where('email', $email)->exists()) {
+            $email = $validated['username'] . '_' . random_int(100, 999) . '@citizen.hezarroosta.ir';
+        }
+
+        $user = User::create([
+            'name' => $validated['name'],
+            'username' => $validated['username'],
+            'email' => $email,
+            'phone' => $validated['phone'],
+            'password' => Hash::make($validated['password']),
+            'mfa_enabled' => false,
+            'is_active' => true,
+            'is_demo' => false,
+        ]);
+
+        $publicRole = Role::firstOrCreate(
+            ['name' => 'public_user'],
+            ['display_name' => 'کاربر عادی / شهروند', 'description' => 'دسترسی عمومی', 'is_system' => true]
+        );
+
+        UserRoleAssignment::create([
+            'user_id' => $user->id,
+            'role_id' => $publicRole->id,
+            'is_active' => true,
+        ]);
+
+        app(SmsGatewayService::class)->sendSms(
+            $user->phone,
+            "کاربر گرامی {$user->name}، ثبت‌نام شما در سامانه طرح هزار روستا با موفقیت انجام شد."
+        );
+
+        $scope = AbacScope::forUser($user->fresh());
+
+        return $this->issueSessionResponse($user, $scope, $request, 'auth.registered');
+    }
+
+    public function requestOtp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'min:10', 'max:20'],
+        ]);
+
+        $phone = trim($validated['phone']);
+        $user = User::where('phone', $phone)->first();
+        if (! $user) {
+            return ApiResponse::error('USER_NOT_FOUND', 'حساب کاربری با این شماره موبایل یافت نشد. لطفاً ابتدا ثبت‌نام کنید.', [], 404);
+        }
+        if (! $user->is_active) {
+            return ApiResponse::error('USER_INACTIVE', 'حساب کاربری غیرفعال است.', [], 403);
+        }
+
+        $code = str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+        Cache::put("sms_otp:{$phone}", $code, now()->addMinutes(5));
+        Log::info("SMS OTP for {$phone}: {$code}");
+
+        $smsRes = app(SmsGatewayService::class)->sendSms(
+            $phone,
+            "کد ورود ۶ رقمی شما به سامانه طرح هزار روستا: {$code}"
+        );
+
+        return ApiResponse::success([
+            'sent' => true,
+            'expires_in_seconds' => 300,
+            'gateway_mode' => $smsRes['mode'] ?? 'sandbox_simulator',
+            'message' => ($smsRes['sent'] ?? false)
+                ? 'کد تایید ۶ رقمی به شماره موبایل شما پیامک شد.'
+                : 'کد تایید ۶ رقمی صادر شد (در حالت شبیه‌ساز محلی، کد در storage/logs/laravel.log ثبت شده است).',
+        ]);
+    }
+
+    public function verifyOtp(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'min:10', 'max:20'],
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+
+        $phone = trim($validated['phone']);
+        $cached = Cache::get("sms_otp:{$phone}");
+        if (! $cached || ! hash_equals((string) $cached, trim($validated['code']))) {
+            return ApiResponse::error('INVALID_OTP', 'کد پیامکی واردشده نادرست یا منقضی شده است.', [], 422);
+        }
+
+        Cache::forget("sms_otp:{$phone}");
+        $user = User::where('phone', $phone)->firstOrFail();
+        if (! $user->is_active) {
+            return ApiResponse::error('USER_INACTIVE', 'حساب کاربری غیرفعال است.', [], 403);
+        }
+
+        $scope = AbacScope::forUser($user);
+
+        return $this->issueSessionResponse($user, $scope, $request, 'auth.otp_login');
     }
 
     public function logout(Request $request): JsonResponse

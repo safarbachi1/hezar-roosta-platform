@@ -39,8 +39,11 @@ Route::prefix('v1')->group(function () {
         return response()->json(\Symfony\Component\Yaml\Yaml::parseFile($path));
     });
 
-    // Auth (public login + MFA verify with rate limiting)
+    // Auth (public login, register, SMS OTP & MFA verify with rate limiting)
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:login');
+    Route::post('/auth/otp/request', [AuthController::class, 'requestOtp'])->middleware('throttle:login');
+    Route::post('/auth/otp/verify', [AuthController::class, 'verifyOtp'])->middleware('throttle:login');
     Route::post('/auth/mfa/verify', [AuthController::class, 'verifyMfa'])->middleware('throttle:login');
 
     // Public People's Portal (Strict Allowlist DTOs)
@@ -74,6 +77,8 @@ Route::prefix('v1')->group(function () {
             Route::put('/roles/{id}', [IamController::class, 'updateRole'])->whereNumber('id');
             Route::get('/users', [IamController::class, 'users']);
             Route::post('/users', [IamController::class, 'storeUser']);
+            Route::put('/users/{id}', [IamController::class, 'updateUser'])->whereNumber('id');
+            Route::post('/users/{id}/send-sms', [IamController::class, 'sendUserSms'])->whereNumber('id');
             Route::patch('/users/{id}/status', [IamController::class, 'updateUserStatus'])->whereNumber('id');
             Route::put('/users/{id}/assignments', [IamController::class, 'updateAssignments'])->whereNumber('id');
             Route::get('/sessions', [IamController::class, 'sessions']);

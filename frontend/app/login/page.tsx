@@ -3,21 +3,46 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, KeyRound, Loader2, Lock, Mail, ShieldCheck, Users } from "lucide-react";
-import { ApiError } from "@/lib/api";
+import {
+  ArrowRight,
+  KeyRound,
+  Loader2,
+  Lock,
+  Mail,
+  MessageSquareCode,
+  Phone,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { AlertBox, DemoBanner } from "@/components/ui/Badge";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, login, verifyMfa } = useAuth();
+  const { user, login, verifyMfa, registerAccount, verifySmsOtp } = useAuth();
 
+  const [authTab, setAuthTab] = useState<"password" | "otp" | "register">("password");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [inlineMfaCode, setInlineMfaCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  // SMS OTP state
+  const [otpPhone, setOtpPhone] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+
+  // Register state
+  const [regName, setRegName] = useState("");
+  const [regUsername, setRegUsername] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
 
   // Step 2 MFA Challenge state
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -30,6 +55,60 @@ export default function LoginPage() {
       router.replace("/dashboard");
     }
   }, [user, router]);
+
+  async function handleRequestOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    setInfoMsg(null);
+    try {
+      const res = await apiFetch<{ sent: boolean; message: string }>("/auth/otp/request", {
+        method: "POST",
+        body: { phone: otpPhone.trim() },
+        token: null,
+      });
+      setOtpSent(true);
+      setInfoMsg(res.data?.message || "کد ۶ رقمی ارسال شد.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ارسال کد پیامکی.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await verifySmsOtp(otpPhone.trim(), otpCode.trim());
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "کد تایید نامعتبر است.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await registerAccount({
+        name: regName.trim(),
+        username: regUsername.trim(),
+        phone: regPhone.trim(),
+        email: regEmail.trim() || undefined,
+        password: regPassword,
+      });
+      router.replace("/dashboard");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ثبت‌نام حساب کاربری.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -107,8 +186,54 @@ export default function LoginPage() {
                   <AlertBox variant="error">{error}</AlertBox>
                 </div>
               )}
+              {infoMsg && (
+                <div className="mb-4">
+                  <AlertBox variant="success">{infoMsg}</AlertBox>
+                </div>
+              )}
 
-              {!challengeToken ? (
+              {!challengeToken && (
+                <div className="mb-5 grid grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-1 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("password");
+                      setError(null);
+                    }}
+                    className={`rounded-xl py-2 transition ${
+                      authTab === "password" ? "bg-emerald-600 text-white shadow-xs" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    نام کاربری / رمز
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("otp");
+                      setError(null);
+                    }}
+                    className={`rounded-xl py-2 transition ${
+                      authTab === "otp" ? "bg-emerald-600 text-white shadow-xs" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    کد پیامکی ۶ رقمی
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthTab("register");
+                      setError(null);
+                    }}
+                    className={`rounded-xl py-2 transition ${
+                      authTab === "register" ? "bg-emerald-600 text-white shadow-xs" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    ثبت‌نام جدید
+                  </button>
+                </div>
+              )}
+
+              {!challengeToken && authTab === "password" ? (
                 <form onSubmit={handleLogin} className="space-y-4">
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold">ایمیل یا نام کاربری</label>
@@ -166,6 +291,132 @@ export default function LoginPage() {
                   >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
                     ورود به پنل
+                  </button>
+                </form>
+              ) : !challengeToken && authTab === "otp" ? (
+                <div className="space-y-4">
+                  <form onSubmit={handleRequestOtp} className="space-y-3">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold">شماره موبایل ثبت‌شده</label>
+                      <div className="relative">
+                        <Phone className="pointer-events-none absolute top-3 right-3 h-4 w-4 text-[var(--text-secondary)]" />
+                        <input
+                          type="text"
+                          required
+                          value={otpPhone}
+                          onChange={(e) => setOtpPhone(e.target.value)}
+                          placeholder="09120000000"
+                          dir="ltr"
+                          className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] py-2.5 pr-10 pl-3 text-left font-mono text-sm outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareCode className="h-4 w-4" />}
+                      {otpSent ? "ارسال مجدد کد ۶ رقمی" : "دریافت کد تایید ۶ رقمی"}
+                    </button>
+                  </form>
+
+                  {otpSent && (
+                    <form onSubmit={handleVerifyOtp} className="space-y-3 border-t border-[var(--border-color)] pt-3">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-semibold">کد ۶ رقمی پیامک‌شده</label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value)}
+                          placeholder="123456"
+                          dir="ltr"
+                          className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono text-lg tracking-widest outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                        تایید کد و ورود
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : !challengeToken && authTab === "register" ? (
+                <form onSubmit={handleRegister} className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">نام و نام خانوادگی *</label>
+                    <input
+                      type="text"
+                      required
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder="مثلاً: رضا محمدی"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold">نام کاربری (انگلیسی) *</label>
+                      <input
+                        type="text"
+                        required
+                        value={regUsername}
+                        onChange={(e) => setRegUsername(e.target.value)}
+                        placeholder="reza_m"
+                        dir="ltr"
+                        className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left font-mono text-sm outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold">شماره موبایل *</label>
+                      <input
+                        type="text"
+                        required
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                        placeholder="0912..."
+                        dir="ltr"
+                        className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left font-mono text-sm outline-none focus:border-emerald-500"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">ایمیل (اختیاری)</label>
+                    <input
+                      type="email"
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="user@example.com"
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-sm outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold">رمز عبور (حداقل ۸ کاراکتر) *</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="••••••••"
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left text-sm outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                    ثبت‌نام و ورود به سامانه
                   </button>
                 </form>
               ) : (

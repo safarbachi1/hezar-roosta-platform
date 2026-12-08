@@ -10,6 +10,7 @@ use App\Modules\Support\Services\SlaService;
 use App\Support\AbacScope;
 use App\Support\ApiResponse;
 use App\Support\AuditLogger;
+use App\Support\SmsGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -79,6 +80,13 @@ class TicketController extends Controller
             'priority' => $ticket->priority,
             'sla_deadline' => $slaDeadline->toIso8601String(),
         ], $request, 201);
+
+        if ($request->user()->phone) {
+            app(SmsGatewayService::class)->sendSms(
+                $request->user()->phone,
+                "تیکت پشتیبانی شما با کد رهگیری #{$ticket->id} در سامانه طرح هزار روستا ثبت شد."
+            );
+        }
 
         return ApiResponse::success($ticket, [], 201);
     }
@@ -168,6 +176,16 @@ class TicketController extends Controller
                 'first_response_at' => now(),
                 'status' => $ticket->status === 'open' ? 'in_progress' : $ticket->status,
             ]);
+        }
+
+        if ($request->user()->id !== $ticket->created_by && ! ($validated['is_internal'] ?? false)) {
+            $creatorPhone = $ticket->creator?->phone;
+            if ($creatorPhone) {
+                app(SmsGatewayService::class)->sendSms(
+                    $creatorPhone,
+                    "پاسخ جدید برای تیکت #{$ticket->id} («{$ticket->subject}») در سامانه طرح هزار روستا ثبت شد."
+                );
+            }
         }
 
         return ApiResponse::success($msg->load('sender:id,name,username'), [], 201);

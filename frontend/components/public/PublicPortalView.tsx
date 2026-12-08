@@ -16,13 +16,18 @@ import {
   Layers,
   Loader2,
   LogIn,
+  LogOut,
   MapPin,
+  Menu,
+  MessageSquare,
   Moon,
   Navigation,
   Search,
   Send,
   Sparkles,
   Sun,
+  User as UserIcon,
+  X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -30,6 +35,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
+  ROLE_LABELS,
   SECTOR_COLORS,
   SECTOR_LABELS,
   SELECTION_STATUS_LABELS,
@@ -98,7 +104,8 @@ function ProgressRing({ value, color = "#059669" }: { value: number; color?: str
 }
 
 export function PublicPortalView() {
-  const { user, theme, toggleTheme } = useAuth();
+  const { user, roles, theme, toggleTheme, logout } = useAuth();
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const villagesStripRef = useRef<HTMLDivElement | null>(null);
@@ -583,13 +590,17 @@ export function PublicPortalView() {
             >
               {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             </button>
-            <Link
-              href={user ? "/dashboard" : "/login"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-1.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-300"
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 py-1 pr-1.5 pl-3 text-xs font-bold text-white transition hover:bg-white/20"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              {user ? "پنل مدیریت" : "ورود همکاران"}
-            </Link>
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-slate-950">
+                <UserIcon className="h-4 w-4" />
+              </span>
+              <span className="hidden sm:inline">{user ? user.name : "پروفایل و منو"}</span>
+              <Menu className="h-4 w-4" />
+            </button>
           </div>
         </div>
 
@@ -628,9 +639,110 @@ export function PublicPortalView() {
         </div>
       </header>
 
-      {/* Creative Hero Banner + Cascading Province -> County -> Village Selector */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-[#0d2b26] via-[#103831] to-[var(--bg-canvas)] pb-10 pt-8 text-white">
-        <div className="mx-auto max-w-7xl space-y-6 px-4 lg:px-6">
+      {/* Slide-out Public Profile & Navigation Drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-[1200] flex">
+          <div className="flex h-full w-80 max-w-[85vw] flex-col bg-[var(--bg-surface)] shadow-2xl">
+            <div className="bg-[#0d2b26] p-5 text-white">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-amber-400 bg-white/10 text-amber-300">
+                    <UserIcon className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-extrabold">
+                      {user ? user.name : "خوش آمدید به طرح هزار روستا"}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-emerald-200">
+                      {user
+                        ? roles.map((r) => ROLE_LABELS[r] || r).join(" • ") || "کاربر سامانه"
+                        : "درگاه شفافیت و مشارکت مردمی"}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  className="rounded-full bg-white/10 p-1.5 text-white hover:bg-white/20"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="mt-4 flex gap-2">
+                {user ? (
+                  <>
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setDrawerOpen(false)}
+                      className="flex-1 rounded-full bg-amber-400 px-3 py-2 text-center text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                    >
+                      ورود به پنل کاربری
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await logout();
+                        setDrawerOpen(false);
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-full border border-white/25 px-3 py-2 text-xs font-bold text-white hover:bg-white/10"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      خروج
+                    </button>
+                  </>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setDrawerOpen(false)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    ورود / ثبت‌نام (رمز یا پیامک)
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            <nav className="flex-1 space-y-1 overflow-y-auto p-4 text-xs font-bold text-[var(--text-primary)]">
+              {[
+                { href: "#top", label: "صفحه اصلی", icon: Globe },
+                { href: "#public-map", label: "جستجو روی نقشه تعاملی", icon: Compass },
+                { href: "#citizen-voice", label: "دستیار هوشمند عمومی AI", icon: Bot },
+                { href: "#citizen-voice", label: "ثبت پیشنهاد و پیگیری کد رهگیری", icon: MessageSquare },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => setDrawerOpen(false)}
+                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 transition hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Icon className="h-4 w-4 text-emerald-600" />
+                    {item.label}
+                  </a>
+                );
+              })}
+              <div className="my-2 border-t border-[var(--border-color)]" />
+              <Link
+                href="/login"
+                onClick={() => setDrawerOpen(false)}
+                className="flex items-center gap-3 rounded-xl bg-amber-50/70 px-3.5 py-2.5 text-amber-900 transition hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-200"
+              >
+                <Sparkles className="h-4 w-4 text-amber-600" />
+                {user ? "مدیریت حساب و تیکت‌ها" : "عضویت و ورود شهروندان / همکاران"}
+              </Link>
+            </nav>
+          </div>
+          <div className="flex-1 bg-slate-950/50 backdrop-blur-[1px]" onClick={() => setDrawerOpen(false)} />
+        </div>
+      )}
+
+      {/* Creative Hero Banner (Clean, Institutional & Cohesive) */}
+      <section id="top" className="relative overflow-hidden bg-gradient-to-b from-[#0d2b26] via-[#103831] to-[var(--bg-canvas)] pb-12 pt-10 text-white">
+        <div className="pointer-events-none absolute -top-24 left-1/3 h-72 w-72 rounded-full bg-emerald-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 right-1/4 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
+        <div className="relative mx-auto max-w-7xl space-y-6 px-4 lg:px-6">
           <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
 
           {loadError && (
@@ -639,91 +751,35 @@ export function PublicPortalView() {
             </AlertBox>
           )}
 
-          <div className="animate-fade-up grid items-center gap-6 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-200">
+          <div className="animate-fade-up grid items-center gap-8 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-1.5 text-[11px] font-bold text-emerald-200">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                گزارش زنده پیشرفت و خوداتکایی روستاهای ایران
+                سامانه شفافیت و پایش زنده توسعه روستاهای ایران
               </div>
-              <h1 className="text-2xl font-black leading-snug sm:text-3xl lg:text-4xl">
+              <h1 className="text-2xl font-black leading-snug sm:text-4xl">
                 شفافیت کامل در اجرای طرح‌های{" "}
-                <span className="text-amber-300">اقتصاد مردمی</span> و اشتغال روستایی
+                <span className="text-amber-300">اقتصاد مردمی</span> و خوداتکایی روستایی
               </h1>
               <p className="max-w-2xl text-xs leading-7 text-emerald-100/85 sm:text-sm">
-                وضعیت پروژه‌ها، گالری تصاویر و فیلم‌های میدانی، پراکندگی جغرافیایی استان به استان و مسیر پیشرفت هر طرح را
-                به‌صورت شفاف مشاهده کنید.
+                گالری تصاویر و فیلم‌های میدانی، پراکندگی جغرافیایی استان به استان، شرکت‌های تخصصی مجری و مسیر پیشرفت
+                هر طرح را به‌صورت شفاف و تعاملی دنبال کنید.
               </p>
 
-              {/* Cascading Iran Divisions Bar: Province -> County -> District -> Village */}
-              <div className="grid gap-2 rounded-2xl border border-white/20 bg-white/95 p-3 text-slate-900 shadow-xl sm:grid-cols-5">
-                <select
-                  value={selectedProvId}
-                  onChange={(e) => void handleSelectProvince(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600"
-                >
-                  <option value="">
-                    ۱. استان ({formatFaNumber(officialProvinces.length || geoProvinces.length)})
-                  </option>
-                  {(officialProvinces.length > 0 ? officialProvinces : geoProvinces).map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={officialCounties.find((c) => c.name === selectedCountyName)?.id || ""}
-                  onChange={(e) => void handleSelectCounty(e.target.value)}
-                  disabled={!selectedProvId}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50"
-                >
-                  <option value="">۲. شهرستان ({formatFaNumber(officialCounties.length)})</option>
-                  {officialCounties.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={selectedDistrictId}
-                  onChange={(e) => void handleSelectDistrict(e.target.value)}
-                  disabled={!selectedCountyName}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50"
-                >
-                  <option value="">۳. بخش ({formatFaNumber(officialDistricts.length)})</option>
-                  {officialDistricts.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={selectedGeoVillageId}
-                  onChange={(e) => handleSelectGeoVillage(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none"
-                >
-                  <option value="">
-                    ۴. روستا / آبادی ({formatFaNumber(officialVillages.length || villages.length)})
-                  </option>
-                  {officialVillages.length > 0
-                    ? officialVillages.map((v) => (
-                        <option key={`div-${v.id}`} value={`div-${v.id}`}>
-                          {v.name}
-                        </option>
-                      ))
-                    : villages
-                        .filter((v) => !activeProvName || v.province_name === activeProvName)
-                        .map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.name} ({v.province_name})
-                          </option>
-                        ))}
-                </select>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <a
                   href="#public-map"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-emerald-800"
+                  className="inline-flex items-center gap-2 rounded-full bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg transition hover:bg-amber-300"
                 >
-                  <Navigation className="h-3.5 w-3.5" />
-                  نمایش روی نقشه
+                  <Compass className="h-4 w-4" />
+                  مشاهده نقشه تعاملی استان‌ها و روستاها
+                </a>
+                <a
+                  href="#citizen-voice"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+                >
+                  <MessageSquare className="h-4 w-4 text-emerald-300" />
+                  ثبت پیشنهاد و پیگیری مردمی
                 </a>
               </div>
             </div>
@@ -894,6 +950,72 @@ export function PublicPortalView() {
                   <input type="checkbox" checked={mapShowCompleted} onChange={(e) => setMapShowCompleted(e.target.checked)} className="accent-emerald-600" />
                   تکمیل‌شده
                 </label>
+              </div>
+
+              {/* Cascading Iran Divisions Bar right above Map for instant live fly-to */}
+              <div className="grid gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs sm:grid-cols-4">
+                <select
+                  value={selectedProvId}
+                  onChange={(e) => void handleSelectProvince(e.target.value)}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold outline-none focus:border-emerald-600"
+                >
+                  <option value="">
+                    ۱. انتخاب استان ({formatFaNumber(officialProvinces.length || geoProvinces.length)})
+                  </option>
+                  {(officialProvinces.length > 0 ? officialProvinces : geoProvinces).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={officialCounties.find((c) => c.name === selectedCountyName)?.id || ""}
+                  onChange={(e) => void handleSelectCounty(e.target.value)}
+                  disabled={!selectedProvId}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold outline-none disabled:opacity-50"
+                >
+                  <option value="">۲. انتخاب شهرستان ({formatFaNumber(officialCounties.length)})</option>
+                  {officialCounties.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedDistrictId}
+                  onChange={(e) => void handleSelectDistrict(e.target.value)}
+                  disabled={!selectedCountyName}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold outline-none disabled:opacity-50"
+                >
+                  <option value="">۳. انتخاب بخش ({formatFaNumber(officialDistricts.length)})</option>
+                  {officialDistricts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedGeoVillageId}
+                  onChange={(e) => handleSelectGeoVillage(e.target.value)}
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2 font-bold outline-none"
+                >
+                  <option value="">
+                    ۴. انتخاب روستا / آبادی ({formatFaNumber(officialVillages.length || villages.length)})
+                  </option>
+                  {officialVillages.length > 0
+                    ? officialVillages.map((v) => (
+                        <option key={`div-${v.id}`} value={`div-${v.id}`}>
+                          {v.name}
+                        </option>
+                      ))
+                    : villages
+                        .filter((v) => !activeProvName || v.province_name === activeProvName)
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name} ({v.province_name})
+                          </option>
+                        ))}
+                </select>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-12">
