@@ -165,6 +165,7 @@ class AiGatewayService
 
         $remote = $this->postToAiService('/rag/query', $payload);
         if ($remote !== null) {
+            $remote['uncertainty_warning'] ??= 'این پاسخ صرفاً بر مبنای داده‌های مجاز در محدوده دسترسی شما تولید شده است.';
             $openAi = app(OpenAiClientService::class);
             if ($openAi->isLiveConfigured()) {
                 $contextJson = json_encode($remote['sources'] ?? [], JSON_UNESCAPED_UNICODE);

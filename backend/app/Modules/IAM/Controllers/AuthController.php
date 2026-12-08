@@ -167,9 +167,10 @@ class AuthController extends Controller
                 422
             );
         }
-        Cache::forget('reg_verified:' . $validated['verification_token']);
 
-        $email = $validated['email'] ?: ($validated['username'] . '@citizen.hezarroosta.ir');
+        $email = ! empty($validated['email'])
+            ? trim($validated['email'])
+            : ($validated['username'] . '@citizen.hezarroosta.ir');
         if (User::where('email', $email)->exists()) {
             $email = $validated['username'] . '_' . random_int(100, 999) . '@citizen.hezarroosta.ir';
         }
@@ -189,6 +190,8 @@ class AuthController extends Controller
             'is_active' => true,
             'is_demo' => false,
         ]);
+
+        Cache::forget('reg_verified:' . $validated['verification_token']);
 
         $publicRole = Role::firstOrCreate(
             ['name' => 'public_user'],
