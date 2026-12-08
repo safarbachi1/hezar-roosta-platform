@@ -270,4 +270,48 @@ class SystemSettingsController extends Controller
                     : 'سرویس تحلیل بومی در دسترس نبود (حالت Fallback فعال است).'),
         ]);
     }
+
+    public function registrationConfig(): JsonResponse
+    {
+        $setting = SystemSetting::where('key', 'registration.fields')->first();
+        $fields = $setting?->value_json ?? [
+            ['key' => 'national_id', 'label' => 'کد ملی', 'enabled' => true, 'required' => false],
+            ['key' => 'email', 'label' => 'ایمیل', 'enabled' => true, 'required' => false],
+            ['key' => 'education', 'label' => 'میزان تحصیلات', 'enabled' => true, 'required' => false],
+            ['key' => 'location', 'label' => 'استان، شهرستان و روستا', 'enabled' => true, 'required' => false],
+        ];
+
+        return ApiResponse::success(['fields' => $fields]);
+    }
+
+    public function updateRegistrationConfig(Request $request): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'تنظیم فیلدهای ثبت‌نام فقط برای مدیر سامانه مجاز است.', [], 403);
+        }
+
+        $validated = $request->validate([
+            'fields' => ['required', 'array', 'min:1'],
+            'fields.*.key' => ['required', 'string', 'max:64'],
+            'fields.*.label' => ['required', 'string', 'max:120'],
+            'fields.*.enabled' => ['required', 'boolean'],
+            'fields.*.required' => ['required', 'boolean'],
+        ]);
+
+        SystemSetting::updateOrCreate(
+            ['key' => 'registration.fields'],
+            [
+                'group' => 'registration',
+                'value_json' => $validated['fields'],
+                'updated_by' => $request->user()->id,
+            ]
+        );
+
+        AuditLogger::log('settings.registration_fields_updated', $request->user()->id, 'system_setting', null, [
+            'count' => count($validated['fields']),
+        ], $request, 200);
+
+        return ApiResponse::success(['fields' => $validated['fields']]);
+    }
 }

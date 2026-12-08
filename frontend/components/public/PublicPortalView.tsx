@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  Accessibility,
+  ArrowUp,
   Bot,
   Camera,
   CheckCircle2,
@@ -12,6 +15,7 @@ import {
   Compass,
   Eye,
   FileSearch,
+  Filter,
   Globe,
   Layers,
   Loader2,
@@ -22,10 +26,12 @@ import {
   MessageSquare,
   Moon,
   Navigation,
+  Phone,
   Search,
   Send,
   Sparkles,
   Sun,
+  Ticket as TicketIcon,
   User as UserIcon,
   X,
 } from "lucide-react";
@@ -54,8 +60,10 @@ import {
   PublicOverview,
   PublicProject,
   PublicVillage,
+  Ticket,
 } from "@/lib/types";
 import type { MapStyleMode } from "@/components/gis/IranMap";
+import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
 import { ProjectCoverArt, ProjectMediaGallery } from "@/components/public/ProjectMediaGallery";
 import { AlertBox, DemoBanner, SectorBadge, StatusBadge } from "@/components/ui/Badge";
@@ -104,8 +112,29 @@ function ProgressRing({ value, color = "#059669" }: { value: number; color?: str
 }
 
 export function PublicPortalView() {
-  const { user, roles, theme, toggleTheme, logout } = useAuth();
+  const router = useRouter();
+  const { user, roles, theme, toggleTheme, logout, isPublicOnly } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [scrollPct, setScrollPct] = useState(0);
+
+  // Accessibility widget state
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [fontScale, setFontScale] = useState<100 | 115 | 130>(100);
+  const [highContrast, setHighContrast] = useState(false);
+  const [highlightLinks, setHighlightLinks] = useState(false);
+
+  // Citizen My Tickets state
+  const [myTickets, setMyTickets] = useState<Ticket[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [newTicketSubject, setNewTicketSubject] = useState("");
+  const [newTicketDesc, setNewTicketDesc] = useState("");
+  const [creatingTicket, setCreatingTicket] = useState(false);
+  const [ticketFeedback, setTicketFeedback] = useState<string | null>(null);
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<HTMLDivElement | null>(null);
   const villagesStripRef = useRef<HTMLDivElement | null>(null);
@@ -209,6 +238,77 @@ export function PublicPortalView() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadPortal]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const total = doc.scrollHeight - doc.clientHeight;
+      if (total <= 0) {
+        setScrollPct(0);
+      } else {
+        setScrollPct(Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100))));
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const loadMyTickets = useCallback(async () => {
+    if (!user) return;
+    setTicketsLoading(true);
+    try {
+      const res = await apiFetch<Ticket[]>("/tickets?per_page=20");
+      setMyTickets(res.data || []);
+    } catch {
+      setMyTickets([]);
+    } finally {
+      setTicketsLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!profileModalOpen || !user) return;
+    const t = window.setTimeout(() => {
+      void loadMyTickets();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [profileModalOpen, user, loadMyTickets]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && user) {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get("profile") === "1") {
+        window.setTimeout(() => setProfileModalOpen(true), 0);
+      }
+    }
+  }, [user]);
+
+  async function handleCreateCitizenTicket(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTicketSubject.trim() || !newTicketDesc.trim()) return;
+    setCreatingTicket(true);
+    setTicketFeedback(null);
+    try {
+      const res = await apiFetch<Ticket>("/tickets", {
+        method: "POST",
+        body: {
+          category: "general",
+          priority: "medium",
+          subject: newTicketSubject.trim(),
+          description: newTicketDesc.trim(),
+        },
+      });
+      setNewTicketSubject("");
+      setNewTicketDesc("");
+      setTicketFeedback(`تیکت شما با کد رهگیری #${res.data.id} ثبت شد.`);
+      await loadMyTickets();
+    } catch {
+      setTicketFeedback("خطا در ثبت تیکت پشتیبانی.");
+    } finally {
+      setCreatingTicket(false);
+    }
+  }
 
   // Auto-scroll horizontal carousels (pauses cleanly on hover)
   useEffect(() => {
@@ -549,47 +649,17 @@ export function PublicPortalView() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)]">
-      {/* Top Dark-Emerald Institutional Public Header (Inspired by clean public showcase UI) */}
+    <div
+      className={`min-h-screen bg-[var(--bg-canvas)] transition-all ${
+        highContrast ? "contrast-125" : ""
+      } ${highlightLinks ? "[&_a]:underline [&_a]:decoration-amber-400" : ""}`}
+      style={{ fontSize: `${fontScale}%` }}
+    >
+      {/* Top Dark-Emerald Institutional Public Header (Profile on Right, Search Center, Logo on Left) */}
       <header className="sticky top-0 z-30 border-b border-emerald-900/40 bg-[#0d2b26] text-white shadow-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-sm font-black text-slate-950 shadow-sm">
-              هـر
-            </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight sm:text-base">طرح هزار روستا</div>
-              <div className="text-[11px] text-emerald-200/80">پایش شفاف توسعه و خوداتکایی روستاهای ایران</div>
-            </div>
-          </div>
-
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute top-2.5 right-3 h-4 w-4 text-emerald-200" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجو در طرح‌ها، روستاها یا استان‌ها (مثلاً ماسوله، گیلان...)"
-              className="w-full rounded-full border border-white/15 bg-white/10 py-2 pr-9 pl-4 text-xs text-white placeholder:text-emerald-100/60 outline-none focus:border-amber-400 focus:bg-white/15"
-            />
-          </div>
-
+          {/* Right Side in RTL: Profile & Menu Pill + Dark Mode + Map Link */}
           <div className="flex items-center gap-2">
-            <a
-              href="#public-map"
-              className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold hover:bg-white/20 sm:inline-flex"
-            >
-              <Compass className="h-3.5 w-3.5 text-amber-300" />
-              جستجو روی نقشه
-            </a>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-full border border-white/20 bg-white/10 p-2 hover:bg-white/20"
-              title="تغییر تم"
-            >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -601,6 +671,44 @@ export function PublicPortalView() {
               <span className="hidden sm:inline">{user ? user.name : "پروفایل و منو"}</span>
               <Menu className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-full border border-white/20 bg-white/10 p-2 hover:bg-white/20"
+              title="تغییر تم"
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+            <a
+              href="#public-map"
+              className="hidden items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-bold hover:bg-white/20 sm:inline-flex"
+            >
+              <Compass className="h-3.5 w-3.5 text-amber-300" />
+              جستجو روی نقشه
+            </a>
+          </div>
+
+          {/* Center: Search */}
+          <div className="relative max-w-md flex-1">
+            <Search className="pointer-events-none absolute top-2.5 right-3 h-4 w-4 text-emerald-200" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجو در طرح‌ها، روستاها یا استان‌ها (مثلاً ماسوله، گیلان...)"
+              className="w-full rounded-full border border-white/15 bg-white/10 py-2 pr-9 pl-4 text-xs text-white placeholder:text-emerald-100/60 outline-none focus:border-amber-400 focus:bg-white/15"
+            />
+          </div>
+
+          {/* Left Side in RTL: Brand Logo & Subtitle */}
+          <div className="flex items-center gap-3">
+            <div className="text-left sm:text-right">
+              <div className="text-sm font-extrabold tracking-tight sm:text-base">طرح هزار روستا</div>
+              <div className="text-[11px] text-emerald-200/80">پایش شفاف توسعه و خوداتکایی روستاهای ایران</div>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 text-sm font-black text-slate-950 shadow-sm">
+              هـر
+            </div>
           </div>
         </div>
 
@@ -671,13 +779,26 @@ export function PublicPortalView() {
               <div className="mt-4 flex gap-2">
                 {user ? (
                   <>
-                    <Link
-                      href="/dashboard"
-                      onClick={() => setDrawerOpen(false)}
-                      className="flex-1 rounded-full bg-amber-400 px-3 py-2 text-center text-xs font-extrabold text-slate-950 hover:bg-amber-300"
-                    >
-                      ورود به پنل کاربری
-                    </Link>
+                    {isPublicOnly() ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          setProfileModalOpen(true);
+                        }}
+                        className="flex-1 rounded-full bg-amber-400 px-3 py-2 text-center text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                      >
+                        پروفایل و تیکت‌های من
+                      </button>
+                    ) : (
+                      <Link
+                        href="/dashboard"
+                        onClick={() => setDrawerOpen(false)}
+                        className="flex-1 rounded-full bg-amber-400 px-3 py-2 text-center text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                      >
+                        ورود به پنل مدیریت
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={async () => {
@@ -691,57 +812,106 @@ export function PublicPortalView() {
                     </button>
                   </>
                 ) : (
-                  <Link
-                    href="/login"
-                    onClick={() => setDrawerOpen(false)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      setAuthModalOpen(true);
+                    }}
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
                   >
                     <LogIn className="h-4 w-4" />
                     ورود / ثبت‌نام (رمز یا پیامک)
-                  </Link>
+                  </button>
                 )}
               </div>
             </div>
 
             <nav className="flex-1 space-y-1 overflow-y-auto p-4 text-xs font-bold text-[var(--text-primary)]">
-              {[
-                { href: "#top", label: "صفحه اصلی", icon: Globe },
-                { href: "#public-map", label: "جستجو روی نقشه تعاملی", icon: Compass },
-                { href: "#citizen-voice", label: "دستیار هوشمند عمومی AI", icon: Bot },
-                { href: "#citizen-voice", label: "ثبت پیشنهاد و پیگیری کد رهگیری", icon: MessageSquare },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    onClick={() => setDrawerOpen(false)}
-                    className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 transition hover:bg-[var(--bg-subtle)]"
-                  >
-                    <Icon className="h-4 w-4 text-emerald-600" />
-                    {item.label}
-                  </a>
-                );
-              })}
-              <div className="my-2 border-t border-[var(--border-color)]" />
-              <Link
-                href="/login"
+              <a
+                href="#top"
                 onClick={() => setDrawerOpen(false)}
-                className="flex items-center gap-3 rounded-xl bg-amber-50/70 px-3.5 py-2.5 text-amber-900 transition hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-200"
+                className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 transition hover:bg-[var(--bg-subtle)]"
+              >
+                <Globe className="h-4 w-4 text-emerald-600" />
+                صفحه اصلی
+              </a>
+              <a
+                href="#public-map"
+                onClick={() => setDrawerOpen(false)}
+                className="flex items-center gap-3 rounded-xl px-3.5 py-2.5 transition hover:bg-[var(--bg-subtle)]"
+              >
+                <Compass className="h-4 w-4 text-emerald-600" />
+                جستجو روی نقشه تعاملی
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setAiModalOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-right transition hover:bg-[var(--bg-subtle)]"
+              >
+                <Bot className="h-4 w-4 text-emerald-600" />
+                دستیار هوشمند عمومی AI
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setContactModalOpen(true);
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-right transition hover:bg-[var(--bg-subtle)]"
+              >
+                <MessageSquare className="h-4 w-4 text-emerald-600" />
+                تماس با ما، پیشنهاد و پیگیری
+              </button>
+              <div className="my-2 border-t border-[var(--border-color)]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  if (user && isPublicOnly()) {
+                    setProfileModalOpen(true);
+                  } else {
+                    setAuthModalOpen(true);
+                  }
+                }}
+                className="flex w-full items-center gap-3 rounded-xl bg-amber-50/70 px-3.5 py-2.5 text-right text-amber-900 transition hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-200"
               >
                 <Sparkles className="h-4 w-4 text-amber-600" />
-                {user ? "مدیریت حساب و تیکت‌ها" : "عضویت و ورود شهروندان / همکاران"}
-              </Link>
+                {user ? "مشاهده پروفایل و تیکت‌های من" : "عضویت و ورود شهروندان / همکاران"}
+              </button>
             </nav>
           </div>
           <div className="flex-1 bg-slate-950/50 backdrop-blur-[1px]" onClick={() => setDrawerOpen(false)} />
         </div>
       )}
 
-      {/* Creative Hero Banner (Clean, Institutional & Cohesive) */}
-      <section id="top" className="relative overflow-hidden bg-gradient-to-b from-[#0d2b26] via-[#103831] to-[var(--bg-canvas)] pb-12 pt-10 text-white">
-        <div className="pointer-events-none absolute -top-24 left-1/3 h-72 w-72 rounded-full bg-emerald-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-12 right-1/4 h-64 w-64 rounded-full bg-amber-400/10 blur-3xl" />
+      {/* Creative Hero Banner (Rich Geometric SVG + Ambient Glow + KPI Cards) */}
+      <section id="top" className="relative overflow-hidden bg-gradient-to-b from-[#0a241f] via-[#103831] to-[var(--bg-canvas)] pb-14 pt-10 text-white">
+        {/* Decorative Topographic & Geometric Pattern */}
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-15"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="none"
+        >
+          <path
+            d="M0,120 C220,40 440,220 720,120 C960,35 1100,140 1200,90 L1200,420 L0,420 Z"
+            fill="url(#heroGrad)"
+          />
+          <circle cx="960" cy="80" r="140" fill="none" stroke="#34d399" strokeWidth="1" strokeDasharray="6 6" />
+          <circle cx="960" cy="80" r="210" fill="none" stroke="#fbbf24" strokeWidth="0.8" strokeDasharray="4 8" />
+          <defs>
+            <linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#0d9488" stopOpacity="0.05" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <div className="pointer-events-none absolute -top-24 left-1/3 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-12 right-1/4 h-64 w-64 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="relative mx-auto max-w-7xl space-y-6 px-4 lg:px-6">
           <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
 
@@ -774,13 +944,24 @@ export function PublicPortalView() {
                   <Compass className="h-4 w-4" />
                   مشاهده نقشه تعاملی استان‌ها و روستاها
                 </a>
-                <a
-                  href="#citizen-voice"
+                <button
+                  type="button"
+                  onClick={() => setAiModalOpen(true)}
                   className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
                 >
-                  <MessageSquare className="h-4 w-4 text-emerald-300" />
-                  ثبت پیشنهاد و پیگیری مردمی
-                </a>
+                  <Bot className="h-4 w-4 text-emerald-300" />
+                  دستیار هوشمند طرح
+                </button>
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/15 px-5 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    عضویت / ورود
+                  </button>
+                )}
               </div>
             </div>
 
@@ -848,7 +1029,7 @@ export function PublicPortalView() {
             ref={carouselRef}
             onMouseEnter={() => setCarouselPaused(true)}
             onMouseLeave={() => setCarouselPaused(false)}
-            className="flex items-stretch gap-4 overflow-x-auto pb-2 snap-x"
+            className="flex min-h-[340px] items-stretch gap-4 overflow-x-auto pb-2 snap-x"
           >
             {filteredProjects.map((prj) => (
               <article
@@ -1506,6 +1687,372 @@ export function PublicPortalView() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Floating Right-Side Project Filters */}
+      <div className="fixed top-1/2 right-0 z-30 -translate-y-1/2">
+        {!filterDrawerOpen ? (
+          <button
+            type="button"
+            onClick={() => setFilterDrawerOpen(true)}
+            className="flex items-center gap-1.5 rounded-l-2xl border border-r-0 border-emerald-500/40 bg-emerald-700 px-3 py-3 text-xs font-extrabold text-white shadow-xl transition hover:bg-emerald-800"
+          >
+            <Filter className="h-4 w-4 text-amber-300" />
+            <span className="[writing-mode:vertical-rl]">فیلتر طرح‌ها</span>
+          </button>
+        ) : (
+          <div className="w-64 space-y-3 rounded-l-2xl border border-r-0 border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-4 text-xs shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
+              <span className="flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
+                <Filter className="h-4 w-4" />
+                فیلتر سریع طرح‌ها
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-[var(--text-secondary)]">وضعیت اجرا</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: "همه", val: "" as const },
+                  { label: "تکمیل‌شده", val: "completed" as const },
+                  { label: "در حال اجرا", val: "in_progress" as const },
+                ].map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => setStatusPill(s.val)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                      statusPill === s.val
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold text-[var(--text-secondary)]">حوزه تخصصی</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: "همه", val: "" },
+                  { label: "کشاورزی", val: "agriculture" },
+                  { label: "دامپروری", val: "livestock" },
+                  { label: "شیلات", val: "fisheries" },
+                  { label: "گردشگری", val: "tourism" },
+                ].map((sec) => (
+                  <button
+                    key={sec.label}
+                    type="button"
+                    onClick={() => setSectorFilter(sec.val)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                      sectorFilter === sec.val
+                        ? "bg-amber-400 text-slate-950"
+                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {sec.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSectorFilter("");
+                setStatusPill("");
+                setSelectedProvId("");
+                setSelectedCountyName("");
+                setSelectedDistrictId("");
+                setSelectedGeoVillageId("");
+                setSearchQuery("");
+              }}
+              className="w-full rounded-xl border border-[var(--border-color)] py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
+            >
+              بازنشانی تمام فیلترها
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Floating Bottom-Right Pill: AI Assistant + Contact/Support + Scroll-to-Top with % */}
+      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-2 shadow-2xl backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => setAiModalOpen(true)}
+          title="دستیار هوشمند AI"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-white shadow-md transition hover:scale-105 hover:bg-teal-700"
+        >
+          <Bot className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setContactModalOpen(true)}
+          title="تماس با ما و پشتیبانی"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] transition hover:scale-105 hover:bg-emerald-100 dark:hover:bg-emerald-950"
+        >
+          <Phone className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          title="بازگشت به بالای صفحه"
+          className="flex h-11 w-11 flex-col items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] transition hover:scale-105 hover:bg-amber-100 dark:hover:bg-amber-950"
+        >
+          <ArrowUp className="h-3.5 w-3.5" />
+          <span className="text-[10px] font-black leading-none">{formatFaNumber(scrollPct)}٪</span>
+        </button>
+      </div>
+
+      {/* Floating Bottom-Left Accessibility Widget */}
+      <div className="fixed bottom-5 left-5 z-40">
+        {a11yOpen && (
+          <div className="mb-2 w-60 space-y-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-2xl">
+            <div className="flex items-center justify-between font-extrabold">
+              <span>تنظیمات دسترس‌پذیری و خوانایی</span>
+              <button type="button" onClick={() => setA11yOpen(false)} className="p-0.5 text-[var(--text-secondary)]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div>
+              <div className="mb-1 text-[11px] text-[var(--text-secondary)]">اندازه متن</div>
+              <div className="grid grid-cols-3 gap-1">
+                {([100, 115, 130] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setFontScale(sz)}
+                    className={`rounded-lg py-1 font-bold ${
+                      fontScale === sz ? "bg-emerald-600 text-white" : "bg-[var(--bg-canvas)]"
+                    }`}
+                  >
+                    {formatFaNumber(sz)}٪
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--bg-canvas)] px-3 py-2">
+              <span>کنتراست بالا</span>
+              <input
+                type="checkbox"
+                checked={highContrast}
+                onChange={(e) => setHighContrast(e.target.checked)}
+                className="accent-emerald-600"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--bg-canvas)] px-3 py-2">
+              <span>برجسته‌سازی لینک‌ها</span>
+              <input
+                type="checkbox"
+                checked={highlightLinks}
+                onChange={(e) => setHighlightLinks(e.target.checked)}
+                className="accent-emerald-600"
+              />
+            </label>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setA11yOpen((v) => !v)}
+          title="تنظیمات دسترس‌پذیری (Accessibility)"
+          className="flex h-12 w-12 items-center justify-center rounded-full border border-sky-300 bg-sky-600 text-white shadow-xl transition hover:scale-105 hover:bg-sky-700"
+        >
+          <Accessibility className="h-6 w-6" />
+        </button>
+      </div>
+
+      {/* Auth Popup Modal (Login / SMS OTP / Extended SMS-Verified Register) */}
+      <Modal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        title="ورود و عضویت در سامانه طرح هزار روستا"
+        subtitle="ورود با رمز عبور، کد پیامکی ۶ رقمی یا ثبت‌نام با تایید پیامکی"
+        maxWidth="max-w-lg"
+      >
+        <PublicAuthForm
+          onSuccess={(pubOnly) => {
+            setAuthModalOpen(false);
+            if (pubOnly) {
+              setProfileModalOpen(true);
+            } else {
+              router.push("/dashboard");
+            }
+          }}
+        />
+      </Modal>
+
+      {/* Citizen Profile & My Tickets Modal */}
+      <Modal
+        open={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+        title={user ? `پروفایل کاربری: ${user.name}` : "پروفایل کاربری"}
+        subtitle="مشخصات ثبت‌شده و پیگیری تیکت‌های پشتیبانی شما"
+        maxWidth="max-w-2xl"
+      >
+        {user && (
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
+              <div>نام و نام خانوادگی: <strong>{user.name}</strong></div>
+              <div>نام کاربری: <strong className="font-mono">{user.username}</strong></div>
+              <div>شماره موبایل: <strong className="font-mono" dir="ltr">{user.phone || "—"}</strong></div>
+              <div>کد ملی: <strong className="font-mono" dir="ltr">{user.national_id || "—"}</strong></div>
+              <div>تحصیلات: <strong>{user.education || "—"}</strong></div>
+              <div>
+                محل سکونت:{" "}
+                <strong>
+                  {[user.province_name, user.county_name, user.village_name].filter(Boolean).join(" / ") || "—"}
+                </strong>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 font-extrabold">
+                <TicketIcon className="h-4 w-4 text-emerald-600" />
+                تیکت‌های پشتیبانی من
+              </div>
+              {ticketsLoading ? (
+                <div className="flex justify-center py-4">
+                  <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                </div>
+              ) : myTickets.length === 0 ? (
+                <p className="rounded-xl bg-[var(--bg-canvas)] p-3 text-[11px] text-[var(--text-secondary)]">
+                  تاکنون تیکتی ثبت نکرده‌اید.
+                </p>
+              ) : (
+                <div className="max-h-48 space-y-2 overflow-y-auto pl-1">
+                  {myTickets.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3"
+                    >
+                      <div>
+                        <div className="font-bold">
+                          #{formatFaNumber(t.id)} — {t.subject}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                          ثبت: {formatFaDate(t.created_at)}
+                        </div>
+                      </div>
+                      <StatusBadge status={t.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form
+              onSubmit={handleCreateCitizenTicket}
+              className="space-y-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-4"
+            >
+              <div className="font-extrabold">ثبت تیکت جدید (با ارسال کد رهگیری پیامکی)</div>
+              {ticketFeedback && <AlertBox variant="success">{ticketFeedback}</AlertBox>}
+              <input
+                type="text"
+                required
+                value={newTicketSubject}
+                onChange={(e) => setNewTicketSubject(e.target.value)}
+                placeholder="موضوع تیکت..."
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2"
+              />
+              <textarea
+                rows={2}
+                required
+                value={newTicketDesc}
+                onChange={(e) => setNewTicketDesc(e.target.value)}
+                placeholder="شرح درخواست یا سوال شما..."
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2"
+              />
+              <button
+                type="submit"
+                disabled={creatingTicket}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {creatingTicket ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                ثبت تیکت پشتیبانی
+              </button>
+            </form>
+          </div>
+        )}
+      </Modal>
+
+      {/* AI Assistant Popup Modal */}
+      <Modal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        title="دستیار هوشمند عمومی طرح هزار روستا"
+        subtitle="پاسخگویی بر اساس اطلاعات منتشرشده عمومی با ذکر منبع"
+      >
+        <form onSubmit={handlePublicAiAsk} className="space-y-3 text-xs">
+          <textarea
+            rows={3}
+            value={aiQuery}
+            onChange={(e) => setAiQuery(e.target.value)}
+            placeholder="مثلاً: طرح هزار روستا در چه حوزه‌هایی فعالیت دارد؟"
+            className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+          />
+          <button
+            type="submit"
+            disabled={aiLoading}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bot className="h-4 w-4" />}
+            پرسش از دستیار هوشمند
+          </button>
+          {aiError && <AlertBox variant="error">{aiError}</AlertBox>}
+          {aiResult && (
+            <div className="space-y-2 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/30">
+              <p className="leading-6 text-[var(--text-primary)]">{aiResult.answer}</p>
+              <div className="text-[10px] text-[var(--text-secondary)]">
+                اطمینان تحلیل: {formatFaNumber(Math.round((aiResult.confidence || 0) * 100))}٪
+              </div>
+            </div>
+          )}
+        </form>
+      </Modal>
+
+      {/* Contact Us & Support Popup Modal */}
+      <Modal
+        open={contactModalOpen}
+        onClose={() => setContactModalOpen(false)}
+        title="تماس با ما و پشتیبانی سامانه طرح هزار روستا"
+        subtitle="ارسال پیام، پیشنهاد یا پیگیری کد رهگیری مردمی"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="grid gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5 sm:grid-cols-2">
+            <div>مرکز تماس مردمی: <strong dir="ltr">021-88001000</strong></div>
+            <div>پست الکترونیک: <strong dir="ltr">support@hezarroosta.ir</strong></div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="#citizen-voice"
+              onClick={() => setContactModalOpen(false)}
+              className="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-center font-bold text-white hover:bg-emerald-700"
+            >
+              رفتن به فرم ثبت پیشنهاد و پیگیری کد رهگیری
+            </a>
+            <button
+              type="button"
+              onClick={() => {
+                setContactModalOpen(false);
+                if (user) {
+                  setProfileModalOpen(true);
+                } else {
+                  setAuthModalOpen(true);
+                }
+              }}
+              className="flex-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-4 py-2.5 font-bold hover:bg-[var(--bg-subtle)]"
+            >
+              {user ? "ثبت و مشاهده تیکت‌های من" : "ورود / ثبت‌نام برای تیکت پشتیبانی"}
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

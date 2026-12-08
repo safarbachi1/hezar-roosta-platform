@@ -34,6 +34,7 @@ import {
   Permission,
   Project,
   Province,
+  RegistrationFieldConfig,
   Role,
   SecuritySummary,
   SyncConflict,
@@ -106,6 +107,11 @@ function AdminPageContent() {
     username: "",
     email: "",
     phone: "",
+    national_id: "",
+    education: "",
+    province_name: "",
+    county_name: "",
+    village_name: "",
     password: "",
     mfa_enabled: false,
     is_active: true,
@@ -114,6 +120,9 @@ function AdminPageContent() {
   const [smsUserTarget, setSmsUserTarget] = useState<PlatformUser | null>(null);
   const [smsMessage, setSmsMessage] = useState("");
   const [sendingUserSms, setSendingUserSms] = useState(false);
+  const [regFieldsModalOpen, setRegFieldsModalOpen] = useState(false);
+  const [regFields, setRegFields] = useState<RegistrationFieldConfig[]>([]);
+  const [savingRegFields, setSavingRegFields] = useState(false);
 
   // Assign Role / Village Lead (کمربسته) Modal
   const [assignTarget, setAssignTarget] = useState<PlatformUser | null>(null);
@@ -348,6 +357,11 @@ function AdminPageContent() {
           username: editUserForm.username,
           email: editUserForm.email,
           phone: editUserForm.phone || null,
+          national_id: editUserForm.national_id || null,
+          education: editUserForm.education || null,
+          province_name: editUserForm.province_name || null,
+          county_name: editUserForm.county_name || null,
+          village_name: editUserForm.village_name || null,
           mfa_enabled: editUserForm.mfa_enabled,
           is_active: editUserForm.is_active,
           ...(editUserForm.password.trim() ? { password: editUserForm.password.trim() } : {}),
@@ -775,6 +789,21 @@ function AdminPageContent() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await apiFetch<{ fields: RegistrationFieldConfig[] }>("/public/registration-config");
+                        setRegFields(res.data?.fields || []);
+                      } catch {
+                        setRegFields([]);
+                      }
+                      setRegFieldsModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    تنظیم فیلدهای ثبت‌نام
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void downloadReportExport("users", "xlsx")}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -867,6 +896,11 @@ function AdminPageContent() {
                                     username: u.username,
                                     email: u.email,
                                     phone: u.phone || "",
+                                    national_id: u.national_id || "",
+                                    education: u.education || "",
+                                    province_name: u.province_name || "",
+                                    county_name: u.county_name || "",
+                                    village_name: u.village_name || "",
                                     password: "",
                                     mfa_enabled: Boolean(u.mfa_enabled),
                                     is_active: u.is_active ?? true,
@@ -1625,6 +1659,46 @@ function AdminPageContent() {
             dir="ltr"
             className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
           />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              value={editUserForm.national_id}
+              onChange={(e) => setEditUserForm({ ...editUserForm, national_id: e.target.value })}
+              placeholder="کد ملی"
+              dir="ltr"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+            />
+            <input
+              type="text"
+              value={editUserForm.education}
+              onChange={(e) => setEditUserForm({ ...editUserForm, education: e.target.value })}
+              placeholder="تحصیلات"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              type="text"
+              value={editUserForm.province_name}
+              onChange={(e) => setEditUserForm({ ...editUserForm, province_name: e.target.value })}
+              placeholder="استان"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+            <input
+              type="text"
+              value={editUserForm.county_name}
+              onChange={(e) => setEditUserForm({ ...editUserForm, county_name: e.target.value })}
+              placeholder="شهرستان"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+            <input
+              type="text"
+              value={editUserForm.village_name}
+              onChange={(e) => setEditUserForm({ ...editUserForm, village_name: e.target.value })}
+              placeholder="روستا"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
           <input
             type="password"
             value={editUserForm.password}
@@ -1687,6 +1761,75 @@ function AdminPageContent() {
             ارسال پیامک از طریق درگاه فعال
           </button>
         </form>
+      </Modal>
+
+      {/* Registration Fields Configurator Modal */}
+      <Modal
+        open={regFieldsModalOpen}
+        onClose={() => setRegFieldsModalOpen(false)}
+        title="مدیریت فیلدهای درخواستی ثبت‌نام کاربران"
+        subtitle="مشخص کنید کدام فیلدها در فرم ثبت‌نام نمایش داده شوند و کدام یک اجباری یا اختیاری باشند"
+      >
+        <div className="space-y-3 text-xs">
+          {regFields.map((f, idx) => (
+            <div
+              key={f.key}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3"
+            >
+              <div className="font-bold">{f.label}</div>
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={f.enabled}
+                    onChange={(e) => {
+                      const next = [...regFields];
+                      next[idx] = { ...f, enabled: e.target.checked, required: e.target.checked ? f.required : false };
+                      setRegFields(next);
+                    }}
+                  />
+                  نمایش در فرم
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    disabled={!f.enabled}
+                    checked={f.required}
+                    onChange={(e) => {
+                      const next = [...regFields];
+                      next[idx] = { ...f, required: e.target.checked };
+                      setRegFields(next);
+                    }}
+                  />
+                  اجباری
+                </label>
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            disabled={savingRegFields}
+            onClick={async () => {
+              setSavingRegFields(true);
+              try {
+                await apiFetch("/iam/settings/registration-fields", {
+                  method: "PUT",
+                  body: { fields: regFields },
+                });
+                setRegFieldsModalOpen(false);
+                setFeedback("تنظیمات فیلدهای ثبت‌نام کاربران با موفقیت ذخیره شد.");
+              } catch (err) {
+                setError(err instanceof ApiError ? err.message : "خطا در ذخیره فیلدهای ثبت‌نام.");
+              } finally {
+                setSavingRegFields(false);
+              }
+            }}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {savingRegFields ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            ذخیره تنظیمات ثبت‌نام
+          </button>
+        </div>
       </Modal>
     </AppShell>
   );

@@ -54,6 +54,11 @@ export interface User {
   username: string;
   email: string;
   phone?: string | null;
+  national_id?: string | null;
+  education?: string | null;
+  province_name?: string | null;
+  county_name?: string | null;
+  village_name?: string | null;
   mfa_enabled: boolean;
   is_active?: boolean;
   is_demo: boolean;
@@ -786,4 +791,11 @@ export interface IntegrationsConfig {
     label: string;
     provider?: string;
   }>;
+}
+
+export interface RegistrationFieldConfig {
+  key: "national_id" | "email" | "education" | "location" | string;
+  label: string;
+  enabled: boolean;
+  required: boolean;
 }

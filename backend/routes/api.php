@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
     // Public People's Portal (Strict Allowlist DTOs)
     Route::prefix('public')->group(function () {
         Route::get('/overview', [PublicPortalController::class, 'overview']);
+        Route::get('/registration-config', [SystemSettingsController::class, 'registrationConfig']);
         Route::get('/map', [PublicPortalController::class, 'map']);
         Route::get('/geo-hierarchy', [PublicPortalController::class, 'geoHierarchy']);
         Route::get('/villages', [PublicPortalController::class, 'villages']);
@@ -87,6 +88,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/audit-logs', [IamController::class, 'auditLogs']);
             Route::get('/settings/integrations', [SystemSettingsController::class, 'integrations']);
             Route::put('/settings/integrations', [SystemSettingsController::class, 'updateIntegrations']);
+            Route::put('/settings/registration-fields', [SystemSettingsController::class, 'updateRegistrationConfig']);
             Route::post('/settings/test-kavenegar', [SystemSettingsController::class, 'testKavenegar']);
             Route::post('/settings/test-openai', [SystemSettingsController::class, 'testOpenAi']);
         });

@@ -114,8 +114,10 @@ export function AppShell({
   useEffect(() => {
     if (!loading && !user) {
       router.replace("/login");
+    } else if (!loading && user && roles.length > 0 && roles.every((r) => r === "public_user")) {
+      router.replace("/public?profile=1");
     }
-  }, [loading, user, router]);
+  }, [loading, user, roles, router]);
 
   useEffect(() => {
     if (!user) return;

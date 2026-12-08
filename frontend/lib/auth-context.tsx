@@ -21,9 +21,16 @@ interface AuthContextValue {
     username: string;
     phone: string;
     email?: string;
+    national_id?: string;
+    education?: string;
+    province_name?: string;
+    county_name?: string;
+    village_name?: string;
     password: string;
+    verification_token: string;
   }) => Promise<LoginResult>;
   verifySmsOtp: (phone: string, code: string) => Promise<LoginResult>;
+  isPublicOnly: () => boolean;
   logout: () => Promise<void>;
   hasRole: (target: string | string[]) => boolean;
   hasPermission: (perm: string) => boolean;
@@ -146,7 +153,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       username: string;
       phone: string;
       email?: string;
+      national_id?: string;
+      education?: string;
+      province_name?: string;
+      county_name?: string;
+      village_name?: string;
       password: string;
+      verification_token: string;
     }): Promise<LoginResult> => {
       const res = await apiFetch<LoginResult>("/auth/register", {
         method: "POST",
@@ -228,6 +241,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     );
   }, [hasRole, hasPermission]);
 
+  const isPublicOnly = useCallback(
+    () => roles.length > 0 && roles.every((r) => r === "public_user"),
+    [roles]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -244,6 +262,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verifyMfa,
         registerAccount,
         verifySmsOtp,
+        isPublicOnly,
         logout,
         hasRole,
         hasPermission,
