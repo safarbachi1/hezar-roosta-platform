@@ -125,7 +125,15 @@ export async function apiFetch<T>(
 }
 
 export async function downloadReportExport(
-  type: "projects" | "villages" | "effectiveness" | "discrepancies" | "field_reports",
+  type:
+    | "projects"
+    | "villages"
+    | "effectiveness"
+    | "discrepancies"
+    | "field_reports"
+    | "organizations"
+    | "users"
+    | "roles",
   format: "csv" | "xlsx" = "csv",
   filters?: { province_id?: string; company_id?: string; sector?: string; status?: string }
 ): Promise<void> {

@@ -1,0 +1,38 @@
+{
+  "name": "iran-geo/laravel-divisions",
+  "description": "Reusable Laravel package for Iran administrative divisions based on Hameds/IranCountryDivisions.",
+  "type": "library",
+  "version": "1.0.0",
+  "license": "MIT",
+  "require": {
+    "php": "^8.1",
+    "illuminate/console": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/database": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/routing": "^10.0|^11.0|^12.0|^13.0",
+    "illuminate/support": "^10.0|^11.0|^12.0|^13.0"
+  },
+  "autoload": {
+    "psr-4": {
+      "IranGeo\\LaravelDivisions\\": "src/",
+      "IranGeo\\LaravelDivisions\\Database\\Seeders\\": "database/seeders/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "IranGeo\\LaravelDivisions\\Providers\\IranDivisionsServiceProvider"
+      ]
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true,
+  "require-dev": {
+    "phpunit/phpunit": "^10.5"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "IranGeo\\LaravelDivisions\\Tests\\": "tests/"
+    }
+  }
+}

@@ -31,13 +31,16 @@ import {
   FEEDBACK_STATUS_LABELS,
   PROJECT_STATUS_LABELS,
   SECTOR_COLORS,
+  SECTOR_LABELS,
   SELECTION_STATUS_LABELS,
+  WATER_STATUS_LABELS,
   formatFaDate,
   formatFaNumber,
 } from "@/lib/persian";
 import {
   AiQueryResult,
   FeedbackTracking,
+  GeoDivision,
   GeoFeature,
   GeoFeatureCollection,
   GeoZoneFeature,
@@ -110,11 +113,16 @@ export function PublicPortalView() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Category pill & cascading Iran Geo Locator (Province -> County -> Village)
+  // Category pill & cascading Iran Geo Locator (Province -> County -> District -> Village)
   const [sectorFilter, setSectorFilter] = useState("");
   const [statusPill, setStatusPill] = useState<"" | "completed" | "in_progress">("");
+  const [officialProvinces, setOfficialProvinces] = useState<GeoDivision[]>([]);
+  const [officialCounties, setOfficialCounties] = useState<GeoDivision[]>([]);
+  const [officialDistricts, setOfficialDistricts] = useState<GeoDivision[]>([]);
+  const [officialVillages, setOfficialVillages] = useState<GeoDivision[]>([]);
   const [selectedProvId, setSelectedProvId] = useState("");
   const [selectedCountyName, setSelectedCountyName] = useState("");
+  const [selectedDistrictId, setSelectedDistrictId] = useState("");
   const [selectedGeoVillageId, setSelectedGeoVillageId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -132,6 +140,9 @@ export function PublicPortalView() {
   // Detail Modals
   const [selectedProject, setSelectedProject] = useState<PublicProject | null>(null);
   const [selectedVillage, setSelectedVillage] = useState<PublicVillage | null>(null);
+  const [villageDossierLoading, setVillageDossierLoading] = useState(false);
+  const [villageAiSummary, setVillageAiSummary] = useState<string | null>(null);
+  const [villageDossierSource, setVillageDossierSource] = useState<string | null>(null);
 
   // Citizen Feedback Form
   const [fbCategory, setFbCategory] = useState<"suggestion" | "complaint" | "question" | "appreciation">("suggestion");
@@ -164,18 +175,20 @@ export function PublicPortalView() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [ovRes, mapRes, vilRes, prjRes, geoRes] = await Promise.all([
+      const [ovRes, mapRes, vilRes, prjRes, geoRes, offProvRes] = await Promise.all([
         apiFetch<PublicOverview>("/public/overview", { token: null }),
         apiFetch<GeoFeatureCollection>("/public/map", { token: null }),
         apiFetch<PublicVillage[]>("/public/villages?per_page=50", { token: null }),
         apiFetch<PublicProject[]>("/public/projects?per_page=50", { token: null }),
         apiFetch<GeoHierarchyResponse>("/public/geo-hierarchy", { token: null }),
+        apiFetch<GeoDivision[]>("/geo/provinces", { token: null }).catch(() => ({ data: [] as GeoDivision[] })),
       ]);
       setOverview(ovRes.data);
       setMapCollection(mapRes.data);
       setVillages(vilRes.data || []);
       setProjects(prjRes.data || []);
       setGeoProvinces(geoRes.data?.provinces || []);
+      setOfficialProvinces(offProvRes.data || []);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "خطا در دریافت اطلاعات عمومی سامانه.");
     } finally {
@@ -219,23 +232,22 @@ export function PublicPortalView() {
     return () => window.clearInterval(id);
   }, [villagesPaused, villages.length]);
 
-  const activeProvinceObj = useMemo(
-    () => geoProvinces.find((p) => String(p.id) === selectedProvId) || null,
-    [geoProvinces, selectedProvId]
+  const activeOfficialProv = useMemo(
+    () => officialProvinces.find((p) => String(p.id) === selectedProvId) || null,
+    [officialProvinces, selectedProvId]
   );
 
-  const countiesForSelectedProv = useMemo(
-    () => activeProvinceObj?.counties || [],
-    [activeProvinceObj]
-  );
+  const activeProvinceObj = useMemo(() => {
+    if (!selectedProvId) return null;
+    const byId = geoProvinces.find((p) => String(p.id) === selectedProvId);
+    if (byId) return byId;
+    if (activeOfficialProv) {
+      return geoProvinces.find((p) => p.name === activeOfficialProv.name) || null;
+    }
+    return null;
+  }, [geoProvinces, selectedProvId, activeOfficialProv]);
 
-  const villagesForHierarchy = useMemo(() => {
-    return villages.filter((v) => {
-      if (activeProvinceObj && v.province_name !== activeProvinceObj.name) return false;
-      if (selectedCountyName && v.county_name !== selectedCountyName) return false;
-      return true;
-    });
-  }, [villages, activeProvinceObj, selectedCountyName]);
+  const activeProvName = activeOfficialProv?.name || activeProvinceObj?.name || "";
 
   const filteredMapFeatures = useMemo(() => {
     if (!mapCollection?.features) return [];
@@ -243,23 +255,23 @@ export function PublicPortalView() {
       const p = f.properties;
       const s = p.layer === "village" ? p.primary_sector : p.sector;
       if (sectorFilter && s !== sectorFilter) return false;
-      if (activeProvinceObj && p.province_name !== activeProvinceObj.name) return false;
+      if (activeProvName && p.province_name !== activeProvName) return false;
       if (statusPill && p.layer === "project" && p.status !== statusPill) return false;
       return true;
     });
-  }, [mapCollection, sectorFilter, activeProvinceObj, statusPill]);
+  }, [mapCollection, sectorFilter, activeProvName, statusPill]);
 
   const filteredMapZones = useMemo(() => {
     if (!mapCollection?.zones) return [];
-    if (!activeProvinceObj) return mapCollection.zones;
-    return mapCollection.zones.filter((z) => z.properties.province_name === activeProvinceObj.name);
-  }, [mapCollection, activeProvinceObj]);
+    if (!activeProvName) return mapCollection.zones;
+    return mapCollection.zones.filter((z) => z.properties.province_name === activeProvName);
+  }, [mapCollection, activeProvName]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
       if (sectorFilter && p.sector !== sectorFilter) return false;
       if (statusPill && p.status !== statusPill) return false;
-      if (activeProvinceObj && p.province_name !== activeProvinceObj.name) return false;
+      if (activeProvName && p.province_name !== activeProvName) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         return (
@@ -271,34 +283,178 @@ export function PublicPortalView() {
       }
       return true;
     });
-  }, [projects, sectorFilter, statusPill, activeProvinceObj, searchQuery]);
+  }, [projects, sectorFilter, statusPill, activeProvName, searchQuery]);
 
-  function handleSelectProvince(provId: string) {
-    setSelectedProvId(provId);
-    setSelectedCountyName("");
-    setSelectedGeoVillageId("");
-    setFocusFeatureId(null);
-    const prov = geoProvinces.find((p) => String(p.id) === provId);
-    if (prov?.center_lat && prov?.center_lng) {
-      setFlyToCoords({ lat: Number(prov.center_lat), lng: Number(prov.center_lng), zoom: 7 });
+  async function openVillageDossier(
+    baseVillage: Partial<PublicVillage> & { name: string },
+    districtName?: string
+  ) {
+    const initial: PublicVillage = {
+      id: baseVillage.id || 0,
+      code: baseVillage.code || "DIV-1404",
+      name: baseVillage.name,
+      province_name: baseVillage.province_name || activeProvName || "—",
+      county_name: baseVillage.county_name || selectedCountyName || "—",
+      lat: Number(baseVillage.lat || 35.6892),
+      lng: Number(baseVillage.lng || 51.389),
+      primary_sector: baseVillage.primary_sector || "agriculture",
+      selection_status: baseVillage.selection_status || "candidate",
+      composite_score: Number(baseVillage.composite_score || 0),
+      population: baseVillage.population ?? null,
+      active_workforce: baseVillage.active_workforce ?? null,
+      water_status: baseVillage.water_status ?? null,
+      water_score: baseVillage.water_score ?? null,
+      infrastructure_score: baseVillage.infrastructure_score ?? null,
+      agriculture_capacity: baseVillage.agriculture_capacity ?? null,
+      livestock_capacity: baseVillage.livestock_capacity ?? null,
+      fisheries_capacity: baseVillage.fisheries_capacity ?? null,
+      tourism_capacity: baseVillage.tourism_capacity ?? null,
+      market_access: baseVillage.market_access ?? null,
+      social_readiness: baseVillage.social_readiness ?? null,
+      is_demo: Boolean(baseVillage.is_demo),
+    };
+    setSelectedVillage(initial);
+    setVillageAiSummary(null);
+    setVillageDossierSource(null);
+    setVillageDossierLoading(true);
+    try {
+      const res = await apiFetch<{
+        source: string;
+        village: PublicVillage;
+        ai_summary: string;
+      }>("/public/villages/ai-profile", {
+        method: "POST",
+        token: null,
+        body: {
+          village_name: baseVillage.name,
+          province_name: baseVillage.province_name || activeProvName || undefined,
+          county_name: baseVillage.county_name || selectedCountyName || undefined,
+          district_name: districtName || undefined,
+        },
+      });
+      if (res.data?.village) {
+        setSelectedVillage(res.data.village);
+        setVillageAiSummary(res.data.ai_summary || null);
+        setVillageDossierSource(res.data.source || "ai_estimated");
+        if (res.data.village.lat && res.data.village.lng) {
+          setFlyToCoords({ lat: Number(res.data.village.lat), lng: Number(res.data.village.lng), zoom: 10 });
+        }
+      }
+    } catch {
+      // Keep initial dossier visible if AI enrichment fails
+    } finally {
+      setVillageDossierLoading(false);
     }
   }
 
-  function handleSelectCounty(countyName: string) {
-    setSelectedCountyName(countyName);
+  async function handleSelectProvince(provId: string) {
+    setSelectedProvId(provId);
+    setSelectedCountyName("");
+    setSelectedDistrictId("");
     setSelectedGeoVillageId("");
+    setOfficialCounties([]);
+    setOfficialDistricts([]);
+    setOfficialVillages([]);
+    setFocusFeatureId(null);
+
+    const offProv = officialProvinces.find((p) => String(p.id) === provId);
+    const prov =
+      geoProvinces.find((p) => String(p.id) === provId) ||
+      (offProv ? geoProvinces.find((p) => p.name === offProv.name) : undefined);
+
+    if (prov?.center_lat && prov?.center_lng) {
+      setFlyToCoords({ lat: Number(prov.center_lat), lng: Number(prov.center_lng), zoom: 7 });
+    } else if (offProv) {
+      const matchVillage = villages.find((v) => v.province_name === offProv.name);
+      if (matchVillage) {
+        setFlyToCoords({ lat: Number(matchVillage.lat), lng: Number(matchVillage.lng), zoom: 7 });
+      }
+    }
+
+    if (provId) {
+      try {
+        const res = await apiFetch<GeoDivision[]>(`/geo/${provId}/children?types=2&per_page=100`, { token: null });
+        setOfficialCounties(res.data || []);
+      } catch {
+        setOfficialCounties([]);
+      }
+    }
+  }
+
+  async function handleSelectCounty(countyId: string) {
+    const countyObj = officialCounties.find((c) => String(c.id) === countyId);
+    const countyName = countyObj?.name || countyId;
+    setSelectedCountyName(countyName);
+    setSelectedDistrictId("");
+    setSelectedGeoVillageId("");
+    setOfficialDistricts([]);
+    setOfficialVillages([]);
+
     const matchVillage = villages.find(
-      (v) => v.county_name === countyName && (!activeProvinceObj || v.province_name === activeProvinceObj.name)
+      (v) => v.county_name === countyName && (!activeProvName || v.province_name === activeProvName)
     );
     if (matchVillage) {
       setFlyToCoords({ lat: Number(matchVillage.lat), lng: Number(matchVillage.lng), zoom: 9 });
     }
+
+    if (countyObj?.id) {
+      try {
+        const res = await apiFetch<GeoDivision[]>(`/geo/${countyObj.id}/children?types=3&per_page=100`, {
+          token: null,
+        });
+        setOfficialDistricts(res.data || []);
+      } catch {
+        setOfficialDistricts([]);
+      }
+    }
   }
 
-  function handleSelectGeoVillage(villageId: string) {
-    setSelectedGeoVillageId(villageId);
-    if (!villageId) return;
-    flyToOnMap(`village-${villageId}`);
+  async function handleSelectDistrict(districtId: string) {
+    setSelectedDistrictId(districtId);
+    setSelectedGeoVillageId("");
+    setOfficialVillages([]);
+    if (!districtId) return;
+    try {
+      const res = await apiFetch<GeoDivision[]>(`/geo/${districtId}/children?types=4,5,6&per_page=200`, {
+        token: null,
+      });
+      setOfficialVillages(res.data || []);
+    } catch {
+      setOfficialVillages([]);
+    }
+  }
+
+  function handleSelectGeoVillage(villageKey: string) {
+    setSelectedGeoVillageId(villageKey);
+    if (!villageKey) return;
+    const registered = villages.find((v) => String(v.id) === villageKey);
+    if (registered) {
+      flyToOnMap(`village-${registered.id}`);
+      void openVillageDossier(registered);
+      return;
+    }
+    const offVil = officialVillages.find((v) => `div-${v.id}` === villageKey);
+    if (offVil) {
+      const distName = officialDistricts.find((d) => String(d.id) === selectedDistrictId)?.name;
+      const existingByName = villages.find(
+        (v) => v.name === offVil.name && (!activeProvName || v.province_name === activeProvName)
+      );
+      if (existingByName) {
+        flyToOnMap(`village-${existingByName.id}`);
+        void openVillageDossier(existingByName, distName);
+      } else {
+        void openVillageDossier(
+          {
+            name: offVil.name,
+            code: offVil.code || `DIV-${offVil.id}`,
+            province_name: activeProvName,
+            county_name: selectedCountyName,
+          },
+          distName
+        );
+        mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
   }
 
   function flyToOnMap(featureId: string) {
@@ -498,30 +654,45 @@ export function PublicPortalView() {
                 به‌صورت شفاف مشاهده کنید.
               </p>
 
-              {/* Cascading Iran Divisions Bar: Province -> County -> Village */}
-              <div className="grid gap-2 rounded-2xl border border-white/20 bg-white/95 p-3 text-slate-900 shadow-xl sm:grid-cols-4">
+              {/* Cascading Iran Divisions Bar: Province -> County -> District -> Village */}
+              <div className="grid gap-2 rounded-2xl border border-white/20 bg-white/95 p-3 text-slate-900 shadow-xl sm:grid-cols-5">
                 <select
                   value={selectedProvId}
-                  onChange={(e) => handleSelectProvince(e.target.value)}
+                  onChange={(e) => void handleSelectProvince(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none focus:border-emerald-600"
                 >
-                  <option value="">۱. انتخاب استان ({formatFaNumber(geoProvinces.length)})</option>
-                  {geoProvinces.map((p) => (
+                  <option value="">
+                    ۱. استان ({formatFaNumber(officialProvinces.length || geoProvinces.length)})
+                  </option>
+                  {(officialProvinces.length > 0 ? officialProvinces : geoProvinces).map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
                 </select>
                 <select
-                  value={selectedCountyName}
-                  onChange={(e) => handleSelectCounty(e.target.value)}
+                  value={officialCounties.find((c) => c.name === selectedCountyName)?.id || ""}
+                  onChange={(e) => void handleSelectCounty(e.target.value)}
                   disabled={!selectedProvId}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50"
                 >
-                  <option value="">۲. انتخاب شهرستان</option>
-                  {countiesForSelectedProv.map((c) => (
-                    <option key={c.id} value={c.name}>
+                  <option value="">۲. شهرستان ({formatFaNumber(officialCounties.length)})</option>
+                  {officialCounties.map((c) => (
+                    <option key={c.id} value={c.id}>
                       {c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={selectedDistrictId}
+                  onChange={(e) => void handleSelectDistrict(e.target.value)}
+                  disabled={!selectedCountyName}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none disabled:opacity-50"
+                >
+                  <option value="">۳. بخش ({formatFaNumber(officialDistricts.length)})</option>
+                  {officialDistricts.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
                     </option>
                   ))}
                 </select>
@@ -530,12 +701,22 @@ export function PublicPortalView() {
                   onChange={(e) => handleSelectGeoVillage(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold outline-none"
                 >
-                  <option value="">۳. انتخاب روستا ({formatFaNumber(villagesForHierarchy.length)})</option>
-                  {villagesForHierarchy.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} ({v.province_name})
-                    </option>
-                  ))}
+                  <option value="">
+                    ۴. روستا / آبادی ({formatFaNumber(officialVillages.length || villages.length)})
+                  </option>
+                  {officialVillages.length > 0
+                    ? officialVillages.map((v) => (
+                        <option key={`div-${v.id}`} value={`div-${v.id}`}>
+                          {v.name}
+                        </option>
+                      ))
+                    : villages
+                        .filter((v) => !activeProvName || v.province_name === activeProvName)
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name} ({v.province_name})
+                          </option>
+                        ))}
                 </select>
                 <a
                   href="#public-map"
@@ -611,35 +792,37 @@ export function PublicPortalView() {
             ref={carouselRef}
             onMouseEnter={() => setCarouselPaused(true)}
             onMouseLeave={() => setCarouselPaused(false)}
-            className="flex gap-4 overflow-x-auto pb-2 snap-x"
+            className="flex items-stretch gap-4 overflow-x-auto pb-2 snap-x"
           >
             {filteredProjects.map((prj) => (
               <article
                 key={prj.id}
-                className="group w-80 shrink-0 snap-start overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl"
+                className="group flex w-80 shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl"
               >
-                <ProjectCoverArt sector={prj.sector} villageName={prj.village_name} className="h-36" />
-                <div className="space-y-3 p-4">
+                <ProjectCoverArt sector={prj.sector} villageName={prj.village_name} className="h-36 shrink-0" />
+                <div className="flex flex-1 flex-col gap-3 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono text-[10px] text-[var(--text-secondary)]">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-[10px] text-[var(--text-secondary)]">
                         {prj.code} • {prj.province_name}
                       </div>
-                      <h3 className="mt-0.5 line-clamp-2 text-xs font-extrabold leading-5 text-[var(--text-primary)]">
+                      <h3 className="mt-0.5 h-10 line-clamp-2 text-xs font-extrabold leading-5 text-[var(--text-primary)]">
                         {prj.title}
                       </h3>
                     </div>
                     <ProgressRing value={prj.progress_pct} color={SECTOR_COLORS[prj.sector]} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex min-h-[26px] flex-wrap items-center gap-1.5">
                     <SectorBadge sector={prj.sector} />
                     <StatusBadge status={prj.status} />
                   </div>
 
-                  <p className="line-clamp-2 text-[11px] leading-5 text-[var(--text-secondary)]">{prj.objectives}</p>
+                  <p className="h-10 line-clamp-2 text-[11px] leading-5 text-[var(--text-secondary)]">
+                    {prj.objectives}
+                  </p>
 
-                  <div className="flex items-center gap-2 border-t border-[var(--border-color)] pt-2.5 text-[11px]">
+                  <div className="mt-auto flex items-center gap-2 border-t border-[var(--border-color)] pt-2.5 text-[11px]">
                     <button
                       type="button"
                       onClick={() => setSelectedProject(prj)}
@@ -808,7 +991,22 @@ export function PublicPortalView() {
                             type="button"
                             onClick={() => {
                               const found = villages.find((vl) => vl.id === activeMapFeature.properties.entity_id);
-                              if (found) setSelectedVillage(found);
+                              if (found) {
+                                void openVillageDossier(found);
+                              } else {
+                                const [lng, lat] = activeMapFeature.geometry.coordinates;
+                                void openVillageDossier({
+                                  id: activeMapFeature.properties.entity_id,
+                                  code: activeMapFeature.properties.code,
+                                  name: activeMapFeature.properties.name || "روستای منتخب",
+                                  province_name: activeMapFeature.properties.province_name,
+                                  primary_sector: activeMapFeature.properties.primary_sector || "agriculture",
+                                  selection_status: activeMapFeature.properties.selection_status || "selected",
+                                  composite_score: Number(activeMapFeature.properties.composite_score || 0),
+                                  lat,
+                                  lng,
+                                });
+                              }
                             }}
                             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 font-bold text-white hover:bg-teal-700"
                           >
@@ -856,19 +1054,22 @@ export function PublicPortalView() {
             ref={villagesStripRef}
             onMouseEnter={() => setVillagesPaused(true)}
             onMouseLeave={() => setVillagesPaused(false)}
-            className="flex gap-3 overflow-x-auto pb-2"
+            className="flex items-stretch gap-3 overflow-x-auto pb-2"
           >
             {villages.map((vil) => (
               <button
                 key={vil.id}
                 type="button"
-                onClick={() => flyToOnMap(`village-${vil.id}`)}
-                className="w-56 shrink-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-right shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500"
+                onClick={() => {
+                  flyToOnMap(`village-${vil.id}`);
+                  void openVillageDossier(vil);
+                }}
+                className="flex w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-right shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500"
               >
-                <ProjectCoverArt sector={vil.primary_sector} villageName={vil.name} className="h-24" />
-                <div className="p-3 text-xs">
-                  <div className="font-extrabold text-[var(--text-primary)]">روستای {vil.name}</div>
-                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                <ProjectCoverArt sector={vil.primary_sector} villageName={vil.name} className="h-24 shrink-0" />
+                <div className="flex flex-1 flex-col justify-between p-3 text-xs">
+                  <div className="line-clamp-1 font-extrabold text-[var(--text-primary)]">روستای {vil.name}</div>
+                  <div className="mt-1 line-clamp-1 text-[11px] text-[var(--text-secondary)]">
                     {vil.province_name} • امتیاز {formatFaNumber(vil.composite_score, 1)}
                   </div>
                 </div>
@@ -1095,16 +1296,82 @@ export function PublicPortalView() {
       <Modal
         open={Boolean(selectedVillage)}
         onClose={() => setSelectedVillage(null)}
-        title={selectedVillage ? `شناسنامه عمومی روستای ${selectedVillage.name}` : ""}
+        title={selectedVillage ? `شناسنامه جامع روستای ${selectedVillage.name}` : ""}
+        maxWidth="max-w-3xl"
       >
         {selectedVillage && (
           <div className="space-y-4 text-xs">
             <ProjectCoverArt sector={selectedVillage.primary_sector} villageName={selectedVillage.name} className="h-32 rounded-2xl" />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2">
+              <div className="flex items-center gap-2">
+                <SectorBadge sector={selectedVillage.primary_sector} />
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
+                  {SELECTION_STATUS_LABELS[selectedVillage.selection_status] || selectedVillage.selection_status}
+                </span>
+              </div>
+              <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                {villageDossierSource === "database"
+                  ? "منبع: پایگاه داده ثبت‌شده سامانه"
+                  : "منبع: تحلیل هوشمند جغرافیایی و تقسیمات ۱۴۰۴"}
+              </span>
+            </div>
+
             <div className="grid gap-3 rounded-2xl bg-[var(--bg-canvas)] p-4 sm:grid-cols-2">
-              <div>استان / شهرستان: <strong>{selectedVillage.province_name} / {selectedVillage.county_name || "—"}</strong></div>
-              <div>وضعیت انتخاب: <strong>{SELECTION_STATUS_LABELS[selectedVillage.selection_status] || selectedVillage.selection_status}</strong></div>
-              <div>امتیاز ترکیبی: <strong>{formatFaNumber(selectedVillage.composite_score, 1)} از ۱۰۰</strong></div>
-              <div>مختصات: <strong className="font-mono" dir="ltr">{selectedVillage.lat}, {selectedVillage.lng}</strong></div>
+              <div>استان / شهرستان: <strong>{selectedVillage.province_name || "—"} / {selectedVillage.county_name || "—"}</strong></div>
+              <div>کد شناسنامه: <strong className="font-mono">{selectedVillage.code}</strong></div>
+              <div>امتیاز ترکیبی ارزیابی: <strong>{formatFaNumber(selectedVillage.composite_score, 1)} از ۱۰۰</strong></div>
+              <div>مختصات جغرافیایی: <strong className="font-mono" dir="ltr">{selectedVillage.lat}, {selectedVillage.lng}</strong></div>
+              <div>جمعیت برآوردی: <strong>{selectedVillage.population ? `${formatFaNumber(selectedVillage.population)} نفر` : "—"}</strong></div>
+              <div>نیروی کار فعال: <strong>{selectedVillage.active_workforce ? `${formatFaNumber(selectedVillage.active_workforce)} نفر` : "—"}</strong></div>
+              <div>وضعیت منابع آب: <strong>{WATER_STATUS_LABELS[selectedVillage.water_status || ""] || selectedVillage.water_status || "—"}</strong></div>
+              <div>بخش اقتصادی غالب: <strong>{SECTOR_LABELS[selectedVillage.primary_sector] || selectedVillage.primary_sector}</strong></div>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+              <div className="font-extrabold text-[var(--text-primary)]">شاخص‌های ظرفیت اقتصادی، زیرساختی و آبی (از ۱۰۰)</div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {[
+                  ["کشاورزی", selectedVillage.agriculture_capacity],
+                  ["دامپروری", selectedVillage.livestock_capacity],
+                  ["شیلات", selectedVillage.fisheries_capacity],
+                  ["گردشگری", selectedVillage.tourism_capacity],
+                  ["امتیاز منابع آب", selectedVillage.water_score],
+                  ["زیرساخت و راه دسترسی", selectedVillage.infrastructure_score],
+                  ["دسترسی به بازار", selectedVillage.market_access],
+                  ["آمادگی اجتماعی", selectedVillage.social_readiness],
+                ].map(([label, val]) => (
+                  <div key={String(label)} className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span>{label}</span>
+                      <strong>{val !== null && val !== undefined ? formatFaNumber(Number(val)) : "—"}</strong>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, Number(val || 0)))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-900 dark:bg-indigo-950/30">
+              <div className="mb-1 flex items-center gap-1.5 font-extrabold text-indigo-800 dark:text-indigo-200">
+                <Sparkles className="h-4 w-4" />
+                تحلیل و جمع‌بندی هوشمند ظرفیت‌های روستا
+              </div>
+              {villageDossierLoading ? (
+                <div className="flex items-center gap-2 text-[11px] text-indigo-700 dark:text-indigo-300">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  در حال دریافت و تحلیل شاخص‌های جغرافیایی و اقتصادی روستا...
+                </div>
+              ) : (
+                <p className="text-[11px] leading-6 text-indigo-900 dark:text-indigo-100">
+                  {villageAiSummary || "اطلاعات پایه روستا از سامانه مرکزی و تقسیمات کشوری بارگذاری شد."}
+                </p>
+              )}
             </div>
           </div>
         )}

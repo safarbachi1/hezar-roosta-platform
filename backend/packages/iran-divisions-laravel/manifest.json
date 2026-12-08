@@ -1,0 +1,141 @@
+{
+  "package": "iran-geo/laravel-divisions",
+  "package_version": "1.0.0",
+  "data_source": "Hameds/IranCountryDivisions",
+  "data_year": 1404,
+  "data_version": "3.0.0",
+  "data_included_in_zip": false,
+  "data_download_command": "php artisan iran-divisions:import --year=1404",
+  "files": [
+    {
+      "path": ".env.example",
+      "bytes": 94,
+      "sha256": "04fb0f31483590bd440ac2c30383c4c52c8a3cad34470cd20167bcfaa07d28d2"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 837,
+      "sha256": "1d7dc6dc58569b33878b9eee442a7990d59ab72885fa7392f90e177599b17703"
+    },
+    {
+      "path": "NOTICE.md",
+      "bytes": 1054,
+      "sha256": "f1dd3b7d277e332ec01160982928cf5aa5c0c429db1a539c45b17edd55cefc9a"
+    },
+    {
+      "path": "README.md",
+      "bytes": 17895,
+      "sha256": "99c2481fe1a0a760a952360285806d0297869603ff05aa6b418ce7466cded769"
+    },
+    {
+      "path": "composer.json",
+      "bytes": 1046,
+      "sha256": "03f96b1fbab0d67069ff87ba250e05e399d768b1cb632d1d2cfc62265657f186"
+    },
+    {
+      "path": "config/iran-divisions.php",
+      "bytes": 1612,
+      "sha256": "614d477ece7522de3226e9f262421c728ac422ba65724d7aa294daedec2c610e"
+    },
+    {
+      "path": "database/migrations/2026_12_06_000001_create_iran_divisions_tables.php",
+      "bytes": 3007,
+      "sha256": "3315aa2aacba229759bcc390f89b0ea99d6f10f81591b79f6c3a90c6430398cf"
+    },
+    {
+      "path": "database/seeders/IranDivisionsSeeder.php",
+      "bytes": 488,
+      "sha256": "57d9adfc0bd7a5653b372b5a2d0136928c0c1745fea94ed64e5dea68bf1e155e"
+    },
+    {
+      "path": "docs/API.md",
+      "bytes": 773,
+      "sha256": "2afe95929e1469dd425146250906f85c7dfb68196df342a7a3c5418954f38368"
+    },
+    {
+      "path": "docs/DATA-MODEL.md",
+      "bytes": 1093,
+      "sha256": "58ab5477dde290853466103563e35b38ee18911d8fd82305bc7f64ad3310d5b2"
+    },
+    {
+      "path": "examples/react-fetch.ts",
+      "bytes": 1509,
+      "sha256": "68ceb8fd320150346745f0b4c750981d515195160e9f51c825046993f755eeb1"
+    },
+    {
+      "path": "phpunit.xml",
+      "bytes": 409,
+      "sha256": "fa86ab5c52f838a3e5879d57e9c5bb4f9a5ddd7159d5bb08aa0f89d20f862cd4"
+    },
+    {
+      "path": "routes/api.php",
+      "bytes": 1116,
+      "sha256": "6f9e11bd712145c19df06598f6b3312ed1233ed2a112f91ed8243238f9ffea83"
+    },
+    {
+      "path": "src/Console/Commands/ImportIranDivisionsCommand.php",
+      "bytes": 2824,
+      "sha256": "b52912af99c84ec26c99648501dac6b99c7aa1c96d2bb8b4f3dd3ad6e7c9b91e"
+    },
+    {
+      "path": "src/Enums/DivisionType.php",
+      "bytes": 923,
+      "sha256": "8d88b0bfb0d1215af04bb50c0a1219d595b0a57621c2f85cce677d6cba86f7c1"
+    },
+    {
+      "path": "src/Http/Controllers/IranDivisionController.php",
+      "bytes": 5333,
+      "sha256": "8dc5b513e7f1e2ea0935c9b856a07d4c8e4b89c3a426f401bb5c9c0df2db90c6"
+    },
+    {
+      "path": "src/Models/IranDivision.php",
+      "bytes": 1589,
+      "sha256": "de3dbbd825643c55bb99708a7df27627c869d07ebc69fada311ea5ded9f90cba"
+    },
+    {
+      "path": "src/Models/IranDivisionAlias.php",
+      "bytes": 482,
+      "sha256": "c98dce6b9657b8f6e62083ce236913bbec13fe805abcd02729525a87e59df8ea"
+    },
+    {
+      "path": "src/Models/IranDivisionImport.php",
+      "bytes": 598,
+      "sha256": "66ec9155a58105e1300749ee0a28916d148519b7137a7e96d9629b295af756ed"
+    },
+    {
+      "path": "src/Providers/IranDivisionsServiceProvider.php",
+      "bytes": 1132,
+      "sha256": "13d09ad2680c4b857089c193ddeebaa1c4ebf38e44c9c6cf40e0220a650cfe97"
+    },
+    {
+      "path": "src/Resources/IranDivisionResource.php",
+      "bytes": 933,
+      "sha256": "7dec3819ea37a456bf2ad42885269d27e1b0b322c80d0e75f539d4612cf208a7"
+    },
+    {
+      "path": "src/Services/IranDivisionImporter.php",
+      "bytes": 10983,
+      "sha256": "09a4bcf63d808267233ea6187713365838611566347a55a829805c29ccfede62"
+    },
+    {
+      "path": "src/Services/IranDivisionService.php",
+      "bytes": 7110,
+      "sha256": "cd84bbd222dc8f926e028f3113b5f3a5ae7ed27026887439feee0666be4ed95e"
+    },
+    {
+      "path": "src/Support/PersianNormalizer.php",
+      "bytes": 1216,
+      "sha256": "0298b314c8e3272e7ec9f59f51af477eb41bbecf747a811a252646ceac48a563"
+    },
+    {
+      "path": "tests/Unit/DivisionTypeTest.php",
+      "bytes": 472,
+      "sha256": "392bf76e931d8bf582532b2bc081500425790c23bfb1b390542e8fcf75f15365"
+    },
+    {
+      "path": "tests/Unit/PersianNormalizerTest.php",
+      "bytes": 851,
+      "sha256": "32c977a18ae6eda01e26e2d64c6a6f720af101b7ee54538da8b484993e9a24f8"
+    }
+  ]
+}

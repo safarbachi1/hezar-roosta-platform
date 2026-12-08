@@ -6,7 +6,7 @@ import { ArrowLeft, Loader2, Plus, Search } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PROJECT_STATUS_LABELS, SECTOR_LABELS, formatFaNumber, formatRial } from "@/lib/persian";
-import { Organization, Project, Province, Village } from "@/lib/types";
+import { GeoDivision, Organization, Project, Province, Village } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -19,8 +19,12 @@ export default function ProjectsPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [villages, setVillages] = useState<Village[]>([]);
+  const [officialProvinces, setOfficialProvinces] = useState<GeoDivision[]>([]);
+  const [officialCounties, setOfficialCounties] = useState<GeoDivision[]>([]);
+  const [officialDistricts, setOfficialDistricts] = useState<GeoDivision[]>([]);
   const [createProvId, setCreateProvId] = useState("");
   const [createCountyId, setCreateCountyId] = useState("");
+  const [createDistrictId, setCreateDistrictId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,11 +80,13 @@ export default function ProjectsPage() {
       apiFetch<Organization[]>("/iam/organizations"),
       apiFetch<Province[]>("/iam/provinces"),
       apiFetch<Village[]>("/villages?per_page=100"),
+      apiFetch<GeoDivision[]>("/geo/provinces").catch(() => ({ data: [] as GeoDivision[] })),
     ])
-      .then(([orgRes, provRes, vilRes]) => {
+      .then(([orgRes, provRes, vilRes, offProvRes]) => {
         setOrganizations((orgRes.data || []).filter((o) => o.type === "subsidiary"));
         setProvinces(provRes.data || []);
         setVillages(vilRes.data || []);
+        setOfficialProvinces(offProvRes.data || []);
       })
       .catch(() => {});
   }, [user]);
@@ -339,18 +345,30 @@ export default function ProjectsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-semibold">استان (از تقسیمات کشوری)</label>
+              <label className="mb-1 block font-semibold">استان (تقسیمات کشوری ۱۴۰۴)</label>
               <select
                 value={createProvId}
-                onChange={(e) => {
-                  setCreateProvId(e.target.value);
+                onChange={async (e) => {
+                  const pid = e.target.value;
+                  setCreateProvId(pid);
                   setCreateCountyId("");
+                  setCreateDistrictId("");
+                  setOfficialCounties([]);
+                  setOfficialDistricts([]);
                   setForm({ ...form, village_id: "" });
+                  if (pid && officialProvinces.length > 0) {
+                    try {
+                      const res = await apiFetch<GeoDivision[]>(`/geo/${pid}/children?types=2&per_page=100`);
+                      setOfficialCounties(res.data || []);
+                    } catch {
+                      setOfficialCounties([]);
+                    }
+                  }
                 }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               >
-                <option value="">همه استان‌ها ({formatFaNumber(provinces.length)})</option>
-                {provinces.map((p) => (
+                <option value="">همه استان‌ها ({formatFaNumber(officialProvinces.length || provinces.length)})</option>
+                {(officialProvinces.length > 0 ? officialProvinces : provinces).map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -359,22 +377,49 @@ export default function ProjectsPage() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block font-semibold">شهرستان</label>
               <select
                 value={createCountyId}
                 disabled={!createProvId}
-                onChange={(e) => {
-                  setCreateCountyId(e.target.value);
+                onChange={async (e) => {
+                  const cid = e.target.value;
+                  setCreateCountyId(cid);
+                  setCreateDistrictId("");
+                  setOfficialDistricts([]);
                   setForm({ ...form, village_id: "" });
+                  if (cid) {
+                    try {
+                      const res = await apiFetch<GeoDivision[]>(`/geo/${cid}/children?types=3&per_page=100`);
+                      setOfficialDistricts(res.data || []);
+                    } catch {
+                      setOfficialDistricts([]);
+                    }
+                  }
                 }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"
               >
                 <option value="">همه شهرستان‌های استان</option>
-                {(provinces.find((p) => String(p.id) === createProvId)?.counties || []).map((c) => (
+                {officialCounties.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">بخش</label>
+              <select
+                value={createDistrictId}
+                disabled={!createCountyId}
+                onChange={(e) => setCreateDistrictId(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"
+              >
+                <option value="">همه بخش‌ها</option>
+                {officialDistricts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
                   </option>
                 ))}
               </select>
@@ -390,8 +435,11 @@ export default function ProjectsPage() {
                 <option value="">انتخاب روستا...</option>
                 {villages
                   .filter((v) => {
-                    if (createProvId && String(v.province_id) !== createProvId) return false;
-                    if (createCountyId && String(v.county_id) !== createCountyId) return false;
+                    const selectedOffProv = officialProvinces.find((p) => String(p.id) === createProvId);
+                    const selectedOffCounty = officialCounties.find((c) => String(c.id) === createCountyId);
+                    if (selectedOffProv && v.province?.name !== selectedOffProv.name) return false;
+                    if (!selectedOffProv && createProvId && String(v.province_id) !== createProvId) return false;
+                    if (selectedOffCounty && v.county?.name !== selectedOffCounty.name) return false;
                     return true;
                   })
                   .map((v) => (

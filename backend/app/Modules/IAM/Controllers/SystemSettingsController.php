@@ -22,6 +22,8 @@ class SystemSettingsController extends Controller
         }
 
         $kavenegar = SystemSetting::where('key', 'integration.kavenegar')->first();
+        $melipayamak = SystemSetting::where('key', 'integration.melipayamak')->first();
+        $smsProvider = SystemSetting::where('key', 'integration.sms_provider')->first();
         $openai = SystemSetting::where('key', 'integration.openai')->first();
 
         $kavVal = $kavenegar?->value_json ?? [
@@ -30,30 +32,53 @@ class SystemSettingsController extends Controller
             'otp_template' => 'hezar-roosta-otp',
             'event_rules' => [
                 ['event' => 'mfa_otp', 'label' => 'کد تایید ورود دومرحله‌ای (MFA)', 'roles' => ['holding_admin', 'holding_exec', 'company_ceo', 'supervisor'], 'sms' => true, 'in_app' => false],
-                ['event' => 'project_submitted', 'label' => 'ثبت پیشنهاد طرح جدید', 'roles' => ['holding_exec', 'company_ceo', 'supervisor'], 'sms' => true, 'in_app' => true],
+                ['event' => 'project_submitted', 'label' => 'ثبت پیشنهاد طرح جدید', 'roles' => ['holding_exec', 'company_ceo', 'supervisor', 'planning_deputy'], 'sms' => true, 'in_app' => true],
                 ['event' => 'discrepancy_opened', 'label' => 'اعلام مغایرت جدید توسط ناظر', 'roles' => ['company_pm', 'executor', 'village_lead'], 'sms' => true, 'in_app' => true],
                 ['event' => 'ticket_sla_warning', 'label' => 'هشدار مهلت پاسخ تیکت (SLA)', 'roles' => ['support_agent', 'company_ceo'], 'sms' => true, 'in_app' => true],
-                ['event' => 'public_feedback_received', 'label' => 'ثبت بازخورد یا شکایت مردمی', 'roles' => ['support_agent', 'provincial_rep'], 'sms' => false, 'in_app' => true],
+                ['event' => 'public_feedback_received', 'label' => 'ثبت بازخورد یا شکایت مردمی', 'roles' => ['support_agent', 'provincial_rep', 'provincial_manager'], 'sms' => false, 'in_app' => true],
             ],
+        ];
+
+        $meliVal = $melipayamak?->value_json ?? [
+            'enabled' => false,
+            'username' => '',
+            'from_number' => '50004001',
+            'body_id' => '100101',
+            'pattern_mode' => true,
         ];
 
         $openVal = $openai?->value_json ?? [
             'enabled' => false,
+            'provider' => 'openai',
             'base_url' => 'https://api.openai.com/v1',
-            'model' => 'gpt-4o-mini',
+            'model' => 'gpt-4.1-mini',
             'temperature' => 0.2,
             'anonymize_pii' => true,
         ];
 
         return ApiResponse::success([
+            'sms_provider' => $smsProvider?->value_json['active'] ?? 'kavenegar',
             'kavenegar' => array_merge($kavVal, [
                 'has_api_key' => ! empty($kavenegar?->encrypted_secret),
                 'api_key_masked' => $kavenegar?->encrypted_secret ? '••••••••••••' : '',
+            ]),
+            'melipayamak' => array_merge($meliVal, [
+                'has_api_key' => ! empty($melipayamak?->encrypted_secret),
+                'api_key_masked' => $melipayamak?->encrypted_secret ? '••••••••••••' : '',
             ]),
             'openai' => array_merge($openVal, [
                 'has_api_key' => ! empty($openai?->encrypted_secret),
                 'api_key_masked' => $openai?->encrypted_secret ? 'sk-••••••••••••' : '',
             ]),
+            'available_ai_models' => [
+                ['id' => 'gpt-4.1', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 (تحلیل پیشرفته)'],
+                ['id' => 'gpt-4.1-mini', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 Mini (سریع و اقتصادی)'],
+                ['id' => 'gpt-4o', 'provider' => 'OpenAI', 'label' => 'GPT-4o (چندوجهی)'],
+                ['id' => 'o3-mini', 'provider' => 'OpenAI', 'label' => 'o3-mini (استدلال تحلیلی)'],
+                ['id' => 'gemini-2.5-flash', 'provider' => 'Google', 'label' => 'Gemini 2.5 Flash'],
+                ['id' => 'claude-3-7-sonnet', 'provider' => 'Anthropic', 'label' => 'Claude 3.7 Sonnet'],
+                ['id' => 'local-secure-rag', 'provider' => 'Local', 'label' => 'موتور بومی Secure RAG (آفلاین/داخلی)'],
+            ],
         ]);
     }
 
@@ -65,19 +90,39 @@ class SystemSettingsController extends Controller
         }
 
         $validated = $request->validate([
+            'sms_provider' => ['sometimes', 'in:kavenegar,melipayamak'],
             'kavenegar' => ['sometimes', 'array'],
             'kavenegar.enabled' => ['boolean'],
             'kavenegar.api_key' => ['nullable', 'string', 'max:255'],
             'kavenegar.sender_line' => ['nullable', 'string', 'max:64'],
             'kavenegar.otp_template' => ['nullable', 'string', 'max:120'],
             'kavenegar.event_rules' => ['nullable', 'array'],
+            'melipayamak' => ['sometimes', 'array'],
+            'melipayamak.enabled' => ['boolean'],
+            'melipayamak.username' => ['nullable', 'string', 'max:120'],
+            'melipayamak.api_key' => ['nullable', 'string', 'max:255'],
+            'melipayamak.from_number' => ['nullable', 'string', 'max:64'],
+            'melipayamak.body_id' => ['nullable', 'string', 'max:64'],
+            'melipayamak.pattern_mode' => ['boolean'],
             'openai' => ['sometimes', 'array'],
             'openai.enabled' => ['boolean'],
+            'openai.provider' => ['nullable', 'string', 'max:64'],
             'openai.api_key' => ['nullable', 'string', 'max:255'],
             'openai.base_url' => ['nullable', 'url', 'max:255'],
             'openai.model' => ['nullable', 'string', 'max:80'],
             'openai.temperature' => ['nullable', 'numeric', 'min:0', 'max:1'],
         ]);
+
+        if (isset($validated['sms_provider'])) {
+            SystemSetting::updateOrCreate(
+                ['key' => 'integration.sms_provider'],
+                [
+                    'group' => 'sms',
+                    'value_json' => ['active' => $validated['sms_provider']],
+                    'updated_by' => $request->user()->id,
+                ]
+            );
+        }
 
         if (isset($validated['kavenegar'])) {
             $k = $validated['kavenegar'];
@@ -96,16 +141,35 @@ class SystemSettingsController extends Controller
             $existing->save();
         }
 
+        if (isset($validated['melipayamak'])) {
+            $m = $validated['melipayamak'];
+            $existing = SystemSetting::firstOrNew(['key' => 'integration.melipayamak']);
+            $existing->group = 'melipayamak';
+            $existing->value_json = [
+                'enabled' => (bool) ($m['enabled'] ?? false),
+                'username' => $m['username'] ?? '',
+                'from_number' => $m['from_number'] ?? '50004001',
+                'body_id' => $m['body_id'] ?? '100101',
+                'pattern_mode' => (bool) ($m['pattern_mode'] ?? true),
+            ];
+            if (! empty($m['api_key']) && ! str_contains($m['api_key'], '••••')) {
+                $existing->encrypted_secret = Crypt::encryptString($m['api_key']);
+            }
+            $existing->updated_by = $request->user()->id;
+            $existing->save();
+        }
+
         if (isset($validated['openai'])) {
             $o = $validated['openai'];
             $existing = SystemSetting::firstOrNew(['key' => 'integration.openai']);
             $existing->group = 'openai';
             $existing->value_json = [
                 'enabled' => (bool) ($o['enabled'] ?? false),
+                'provider' => $o['provider'] ?? 'openai',
                 'base_url' => $o['base_url'] ?? 'https://api.openai.com/v1',
-                'model' => $o['model'] ?? 'gpt-4o-mini',
+                'model' => $o['model'] ?? 'gpt-4.1-mini',
                 'temperature' => (float) ($o['temperature'] ?? 0.2),
-                'anonymize_pii' => true, // Enforced mandatory PII boundary
+                'anonymize_pii' => true,
             ];
             if (! empty($o['api_key']) && ! str_contains($o['api_key'], '••••')) {
                 $existing->encrypted_secret = Crypt::encryptString($o['api_key']);
@@ -130,29 +194,31 @@ class SystemSettingsController extends Controller
 
         $validated = $request->validate([
             'test_phone' => ['required', 'string', 'max:20'],
+            'provider' => ['nullable', 'in:kavenegar,melipayamak'],
         ]);
 
-        $setting = SystemSetting::where('key', 'integration.kavenegar')->first();
+        $provider = $validated['provider'] ?? 'kavenegar';
+        $setting = SystemSetting::where('key', "integration.{$provider}")->first();
         $enabled = (bool) ($setting?->value_json['enabled'] ?? false);
         $hasKey = ! empty($setting?->encrypted_secret);
 
-        AuditLogger::log('settings.kavenegar_tested', $request->user()->id, 'system_setting', $setting?->id, [
+        AuditLogger::log("settings.{$provider}_tested", $request->user()->id, 'system_setting', $setting?->id, [
             'mode' => ($enabled && $hasKey) ? 'configured' : 'sandbox_simulator',
         ], $request, 200);
 
+        $providerLabel = $provider === 'melipayamak' ? 'ملی‌پیامک' : 'کاوه‌نگار';
         if (! $enabled || ! $hasKey) {
             return ApiResponse::success([
                 'mode' => 'sandbox_simulator',
                 'status' => 'ok',
-                'message' => 'درگاه کاوه‌نگار در حالت شبیه‌ساز محلی قرار دارد؛ پیامک آزمایشی واقعی ارسال نشد (مطابق محدودیت محیط آزمایش).',
+                'message' => "درگاه {$providerLabel} در حالت شبیه‌ساز محلی قرار دارد؛ پیامک آزمایشی واقعی ارسال نشد (مطابق محدودیت محیط آزمایش).",
             ]);
         }
 
         return ApiResponse::success([
             'mode' => 'configured_ready',
             'status' => 'ok',
-            'sender_line' => $setting->value_json['sender_line'] ?? '10004346',
-            'message' => 'پیکربندی کلید رمزنگاری‌شده کاوه‌نگار معتبر و آماده اتصال در محیط عملیاتی است.',
+            'message' => "پیکربندی کلید رمزنگاری‌شده {$providerLabel} معتبر و آماده ارسال از طریق وب‌سرویس REST/Pattern است.",
         ]);
     }
 
@@ -186,10 +252,10 @@ class SystemSettingsController extends Controller
             'external_openai_enabled' => $enabled,
             'has_api_key' => $hasKey,
             'anonymize_pii_enforced' => true,
-            'model' => $setting?->value_json['model'] ?? 'gpt-4o-mini',
+            'model' => $setting?->value_json['model'] ?? 'gpt-4.1-mini',
             'message' => $localAiReachable
                 ? 'سرویس بومی Secure RAG متصل است و لایه ناشناس‌سازی PII پیش از ارسال به OpenAI فعال است.'
-                : 'پیکربندی OpenAI ذخیره شد؛ سرویس تحلیل بومی در دسترس نبود (حالت Fallback فعال است).',
+                : 'پیکربندی مدل هوش مصنوعی ذخیره شد؛ سرویس تحلیل بومی در دسترس نبود (حالت Fallback فعال است).',
         ]);
     }
 }

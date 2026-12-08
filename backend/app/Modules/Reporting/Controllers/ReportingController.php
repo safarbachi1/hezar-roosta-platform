@@ -55,7 +55,7 @@ class ReportingController extends Controller
     public function export(Request $request): StreamedResponse|JsonResponse
     {
         $validated = $request->validate([
-            'type' => ['required', 'in:projects,villages,effectiveness,discrepancies,field_reports'],
+            'type' => ['required', 'in:projects,villages,effectiveness,discrepancies,field_reports,organizations,users,roles'],
             'format' => ['sometimes', 'in:csv,xlsx,json'],
             'province_id' => ['nullable', 'integer'],
             'company_id' => ['nullable', 'integer'],
@@ -73,6 +73,9 @@ class ReportingController extends Controller
             'effectiveness' => $this->exportEffectiveness($scope, $validated),
             'discrepancies' => $this->exportDiscrepancies($scope, $validated),
             'field_reports' => $this->exportFieldReports($scope, $validated),
+            'organizations' => $this->exportOrganizations(),
+            'users' => $this->exportUsers($scope),
+            'roles' => $this->exportRoles(),
         };
 
         AuditLogger::log('report.exported', $request->user()->id, 'export', $type, [
@@ -280,5 +283,47 @@ class ReportingController extends Controller
                 'reporter' => $r->reporter?->name,
                 'submitted_at' => $r->submitted_at?->toIso8601String(),
             ])->all();
+    }
+
+    private function exportOrganizations(): array
+    {
+        return \App\Modules\IAM\Models\Organization::with('parent:id,name')->orderBy('id')->get()->map(fn ($o) => [
+            'id' => $o->id,
+            'name' => $o->name,
+            'type' => $o->type,
+            'sector' => $o->sector,
+            'parent' => $o->parent?->name,
+            'national_id' => $o->national_id,
+            'is_active' => $o->is_active ? 'فعال' : 'غیرفعال',
+        ])->all();
+    }
+
+    private function exportUsers(AbacScope $scope): array
+    {
+        $q = \App\Models\User::with(['roleAssignments' => fn ($r) => $r->where('is_active', true)->with(['role', 'company', 'province', 'village'])]);
+        if (! $scope->isHoldingWide() && ! empty($scope->companyIds)) {
+            $cids = $scope->companyIds;
+            $q->whereHas('roleAssignments', fn ($rq) => $rq->whereIn('company_id', $cids));
+        }
+        return $q->orderBy('id')->get()->map(fn ($u) => [
+            'id' => $u->id,
+            'name' => $u->name,
+            'username' => $u->username,
+            'email' => $u->email,
+            'is_active' => $u->is_active ? 'فعال' : 'غیرفعال',
+            'mfa_enabled' => $u->mfa_enabled ? 'فعال' : 'غیرفعال',
+            'roles_and_scopes' => $u->roleAssignments->map(fn ($ra) => ($ra->role?->display_name ?? '') . ($ra->company ? " ({$ra->company->name})" : '') . ($ra->village ? " [روستا: {$ra->village->name}]" : ''))->implode(' | '),
+        ])->all();
+    }
+
+    private function exportRoles(): array
+    {
+        return \App\Modules\IAM\Models\Role::with('permissions')->orderBy('id')->get()->map(fn ($r) => [
+            'id' => $r->id,
+            'name' => $r->name,
+            'display_name' => $r->display_name,
+            'permissions_count' => $r->permissions->count(),
+            'permissions' => $r->permissions->pluck('name')->implode(', '),
+        ])->all();
     }
 }

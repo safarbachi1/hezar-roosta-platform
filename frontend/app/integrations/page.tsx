@@ -18,6 +18,7 @@ interface EventRule {
 }
 
 interface IntegrationsConfig {
+  sms_provider: "kavenegar" | "melipayamak";
   kavenegar: {
     enabled: boolean;
     has_api_key: boolean;
@@ -25,6 +26,15 @@ interface IntegrationsConfig {
     sender_line: string;
     otp_template: string;
     event_rules: EventRule[];
+  };
+  melipayamak: {
+    enabled: boolean;
+    username: string;
+    has_password?: boolean;
+    has_api_key?: boolean;
+    api_key_masked?: string;
+    sender_line: string;
+    otp_body_id: string;
   };
   openai: {
     enabled: boolean;
@@ -35,12 +45,15 @@ interface IntegrationsConfig {
     temperature: number;
     anonymize_pii: boolean;
   };
+  available_ai_models?: Array<{ id: string; label: string; provider?: string }>;
 }
 
 export default function IntegrationsPage() {
   const { user, hasRole } = useAuth();
   const [config, setConfig] = useState<IntegrationsConfig | null>(null);
   const [kavKey, setKavKey] = useState("");
+  const [meliKey, setMeliKey] = useState("");
+  const [meliPass, setMeliPass] = useState("");
   const [openKey, setOpenKey] = useState("");
   const [testPhone, setTestPhone] = useState("09120000000");
 
@@ -83,12 +96,21 @@ export default function IntegrationsPage() {
       const res = await apiFetch<IntegrationsConfig>("/iam/settings/integrations", {
         method: "PUT",
         body: {
+          sms_provider: config.sms_provider || "kavenegar",
           kavenegar: {
             enabled: config.kavenegar.enabled,
             api_key: kavKey.trim() || undefined,
             sender_line: config.kavenegar.sender_line,
             otp_template: config.kavenegar.otp_template,
             event_rules: config.kavenegar.event_rules,
+          },
+          melipayamak: {
+            enabled: Boolean(config.melipayamak?.enabled),
+            username: config.melipayamak?.username || "",
+            password: meliPass.trim() || undefined,
+            api_key: meliKey.trim() || undefined,
+            sender_line: config.melipayamak?.sender_line || "",
+            otp_body_id: config.melipayamak?.otp_body_id || "",
           },
           openai: {
             enabled: config.openai.enabled,
@@ -101,8 +123,10 @@ export default function IntegrationsPage() {
       });
       setConfig(res.data);
       setKavKey("");
+      setMeliKey("");
+      setMeliPass("");
       setOpenKey("");
-      setFeedback("تنظیمات درگاه پیامکی کاوه‌نگار، قوانین نقش‌ها و هوش مصنوعی با رمزنگاری کلیدها ذخیره شد.");
+      setFeedback("تنظیمات درگاه پیامکی (کاوه‌نگار / ملی‌پیامک)، قوانین نقش‌ها و هوش مصنوعی با رمزنگاری کلیدها ذخیره شد.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در ذخیره تنظیمات.");
     } finally {
@@ -116,7 +140,7 @@ export default function IntegrationsPage() {
     try {
       const res = await apiFetch<{ message: string }>("/iam/settings/test-kavenegar", {
         method: "POST",
-        body: { test_phone: testPhone },
+        body: { test_phone: testPhone, provider: config?.sms_provider || "kavenegar" },
       });
       setFeedback(res.data.message);
     } catch (err) {
@@ -186,22 +210,136 @@ export default function IntegrationsPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Kavenegar SMS Gateway + Role Event Matrix */}
+          {/* Kavenegar & Melipayamak SMS Gateway + Role Event Matrix */}
           <Card
-            title="پیکربندی درگاه پیامکی کاوه‌نگار (Kavenegar API)"
-            subtitle="کلید API در پایگاه داده با رمزنگاری استاندارد ذخیره می‌شود و در خروجی نمایش داده نمی‌شود"
+            title="پیکربندی درگاه‌های پیامکی (کاوه‌نگار و ملی‌پیامک)"
+            subtitle="کلید API و رمز عبور در پایگاه داده با رمزنگاری استاندارد ذخیره می‌شود و در خروجی نمایش داده نمی‌شود"
             action={
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  config.kavenegar.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {config.kavenegar.enabled ? "درگاه فعال" : "حالت شبیه‌ساز محلی"}
-              </span>
+              <div className="flex items-center gap-2">
+                <div className="inline-flex overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[11px] font-bold">
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setConfig({ ...config, sms_provider: "kavenegar" })}
+                    className={`px-3 py-1 transition ${
+                      (config.sms_provider || "kavenegar") === "kavenegar"
+                        ? "bg-emerald-600 text-white"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    کاوه‌نگار
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setConfig({ ...config, sms_provider: "melipayamak" })}
+                    className={`px-3 py-1 transition ${
+                      config.sms_provider === "melipayamak"
+                        ? "bg-emerald-600 text-white"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    ملی‌پیامک
+                  </button>
+                </div>
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    (config.sms_provider === "melipayamak" ? config.melipayamak?.enabled : config.kavenegar.enabled)
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {(config.sms_provider === "melipayamak" ? config.melipayamak?.enabled : config.kavenegar.enabled)
+                    ? "درگاه فعال"
+                    : "حالت شبیه‌ساز محلی"}
+                </span>
+              </div>
             }
           >
             <div className="space-y-5 text-xs">
-              <div className="grid gap-4 md:grid-cols-4">
+              {config.sms_provider === "melipayamak" ? (
+                <div className="grid gap-4 md:grid-cols-5">
+                  <label className="flex items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-bold">
+                    <input
+                      type="checkbox"
+                      disabled={!canEdit}
+                      checked={Boolean(config.melipayamak?.enabled)}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          melipayamak: { ...(config.melipayamak || {}), enabled: e.target.checked },
+                        })
+                      }
+                      className="accent-emerald-600"
+                    />
+                    فعال‌سازی ملی‌پیامک
+                  </label>
+                  <div>
+                    <label className="mb-1 block font-semibold">نام کاربری ملی‌پیامک</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={config.melipayamak?.username || ""}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          melipayamak: { ...(config.melipayamak || {}), username: e.target.value },
+                        })
+                      }
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">رمز عبور / API Key</label>
+                    <input
+                      type="password"
+                      disabled={!canEdit}
+                      value={meliKey || meliPass}
+                      onChange={(e) => {
+                        setMeliKey(e.target.value);
+                        setMeliPass(e.target.value);
+                      }}
+                      placeholder={config.melipayamak?.has_api_key ? config.melipayamak.api_key_masked : "کلید یا رمز..."}
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">شماره خط ارسال‌کننده</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={config.melipayamak?.sender_line || ""}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          melipayamak: { ...(config.melipayamak || {}), sender_line: e.target.value },
+                        })
+                      }
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">کد الگوی خدماتی (BodyId)</label>
+                    <input
+                      type="text"
+                      disabled={!canEdit}
+                      value={config.melipayamak?.otp_body_id || ""}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          melipayamak: { ...(config.melipayamak || {}), otp_body_id: e.target.value },
+                        })
+                      }
+                      dir="ltr"
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-4">
                 <label className="flex items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-bold">
                   <input
                     type="checkbox"
@@ -256,6 +394,7 @@ export default function IntegrationsPage() {
                   />
                 </div>
               </div>
+              )}
 
               {/* Event -> Role Notification Matrix */}
               <div className="space-y-2">
@@ -341,7 +480,7 @@ export default function IntegrationsPage() {
                     className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 font-bold text-white hover:bg-sky-700"
                   >
                     {testingKav ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-                    آزمون اتصال کاوه‌نگار
+                    آزمون اتصال {config.sms_provider === "melipayamak" ? "ملی‌پیامک" : "کاوه‌نگار"}
                   </button>
                 </div>
               )}
@@ -396,9 +535,22 @@ export default function IntegrationsPage() {
                     dir="ltr"
                     className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
                   >
-                    <option value="gpt-4o-mini">gpt-4o-mini</option>
-                    <option value="gpt-4o">gpt-4o</option>
-                    <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+                    {(config.available_ai_models && config.available_ai_models.length > 0
+                      ? config.available_ai_models
+                      : [
+                          { id: "gpt-4.1", label: "GPT-4.1 (OpenAI)" },
+                          { id: "gpt-4.1-mini", label: "GPT-4.1 Mini (OpenAI)" },
+                          { id: "gpt-4o", label: "GPT-4o (OpenAI)" },
+                          { id: "o3-mini", label: "o3-mini (Reasoning)" },
+                          { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
+                          { id: "claude-3-7-sonnet", label: "Claude 3.7 Sonnet" },
+                          { id: "local-secure-rag", label: "موتور تحلیل بومی (Local RAG)" },
+                        ]
+                    ).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

@@ -23,10 +23,69 @@ class IamController extends Controller
     public function organizations(): JsonResponse
     {
         $orgs = Organization::query()
+            ->with('parent:id,name')
             ->orderBy('id')
             ->get();
 
         return ApiResponse::success($orgs, ['total' => $orgs->count()]);
+    }
+
+    public function storeOrganization(Request $request): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'ایجاد ساختار سازمانی فقط برای مدیر هلدینگ مجاز است.', [], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'type' => ['required', 'in:holding,subsidiary'],
+            'sector' => ['required', 'string', 'max:64'],
+            'parent_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'national_id' => ['nullable', 'string', 'max:32'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['boolean'],
+        ]);
+
+        $org = Organization::create([
+            'name' => $validated['name'],
+            'slug' => \Illuminate\Support\Str::slug($validated['name']) ?: ('org-' . time()),
+            'type' => $validated['type'],
+            'sector' => $validated['sector'],
+            'parent_id' => $validated['parent_id'] ?? null,
+            'national_id' => $validated['national_id'] ?? null,
+            'description' => $validated['description'] ?? null,
+            'is_active' => $validated['is_active'] ?? true,
+            'is_demo' => false,
+        ]);
+
+        AuditLogger::log('organization.created', $request->user()->id, 'organization', $org->id, ['name' => $org->name], $request, 201);
+
+        return ApiResponse::success($org->load('parent:id,name'), [], 201);
+    }
+
+    public function updateOrganization(Request $request, int $id): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'ویرایش ساختار سازمانی فقط برای مدیر هلدینگ مجاز است.', [], 403);
+        }
+
+        $org = Organization::findOrFail($id);
+        $validated = $request->validate([
+            'name' => ['sometimes', 'string', 'max:150'],
+            'type' => ['sometimes', 'in:holding,subsidiary'],
+            'sector' => ['sometimes', 'string', 'max:64'],
+            'parent_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'national_id' => ['nullable', 'string', 'max:32'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'is_active' => ['boolean'],
+        ]);
+
+        $org->update($validated);
+        AuditLogger::log('organization.updated', $request->user()->id, 'organization', $org->id, ['name' => $org->name], $request, 200);
+
+        return ApiResponse::success($org->fresh()->load('parent:id,name'));
     }
 
     public function provinces(): JsonResponse

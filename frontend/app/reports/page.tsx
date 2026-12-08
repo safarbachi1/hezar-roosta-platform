@@ -11,7 +11,15 @@ import { AlertBox } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 
-type ReportType = "projects" | "villages" | "effectiveness" | "discrepancies" | "field_reports";
+type ReportType =
+  | "projects"
+  | "villages"
+  | "effectiveness"
+  | "discrepancies"
+  | "field_reports"
+  | "organizations"
+  | "users"
+  | "roles";
 
 const REPORT_TYPES: Array<{ id: ReportType; label: string; desc: string }> = [
   { id: "projects", label: "طرح‌ها و پروژه‌ها", desc: "وضعیت اجرا، پیشرفت فیزیکی و بودجه در محدوده مجاز" },
@@ -19,6 +27,9 @@ const REPORT_TYPES: Array<{ id: ReportType; label: string; desc: string }> = [
   { id: "effectiveness", label: "اثربخشی و خوداتکایی", desc: "تغییر درآمد، اشتغال و وابستگی بیرونی" },
   { id: "discrepancies", label: "مغایرت‌ها و اصلاحیه‌ها", desc: "موارد ثبت‌شده ناظران و وضعیت رفع" },
   { id: "field_reports", label: "گزارش‌های میدانی", desc: "گزارش‌های ارسالی مجریان و نتیجه بازرسی" },
+  { id: "organizations", label: "ساختار سازمانی و شرکت‌ها", desc: "هلدینگ، شرکت‌های تابعه و وضعیت فعالیت" },
+  { id: "users", label: "کاربران و کمربسته‌ها", desc: "حساب‌های کاربری، نقش‌ها و محدوده دسترسی" },
+  { id: "roles", label: "نقش‌ها و مجوزهای دسترسی", desc: "ماتریس نقش‌های سامانه و تعداد مجوزها" },
 ];
 
 export default function ReportsCenterPage() {

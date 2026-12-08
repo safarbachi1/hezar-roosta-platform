@@ -578,6 +578,7 @@ export interface PublicVillage {
   id: number;
   code: string;
   name: string;
+  province_id?: number | null;
   province_name?: string | null;
   county_name?: string | null;
   lat: number;
@@ -585,6 +586,17 @@ export interface PublicVillage {
   primary_sector: Sector;
   selection_status: string;
   composite_score: number;
+  population?: number | null;
+  active_workforce?: number | null;
+  water_status?: string | null;
+  water_score?: number | null;
+  infrastructure_score?: number | null;
+  agriculture_capacity?: number | null;
+  livestock_capacity?: number | null;
+  fisheries_capacity?: number | null;
+  tourism_capacity?: number | null;
+  market_access?: number | null;
+  social_readiness?: number | null;
   is_demo: boolean;
 }
 
@@ -733,4 +745,44 @@ export interface GisProvinceCompare {
     avg_project_progress: number;
     projects_by_sector: Record<string, number>;
   };
+}
+
+export interface GeoDivision {
+  id: number;
+  source_id?: string | null;
+  name: string;
+  code?: string | null;
+  division_type: number;
+  parent_id?: number | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface IntegrationsConfig {
+  sms_provider: "kavenegar" | "melipayamak";
+  kavenegar: {
+    enabled: boolean;
+    api_key?: string;
+    sender_line?: string;
+    otp_template?: string;
+  };
+  melipayamak: {
+    enabled: boolean;
+    username?: string;
+    password?: string;
+    api_key?: string;
+    sender_line?: string;
+    otp_body_id?: string;
+  };
+  openai: {
+    enabled: boolean;
+    api_key?: string;
+    model?: string;
+    base_url?: string;
+  };
+  available_ai_models?: Array<{
+    id: string;
+    label: string;
+    provider?: string;
+  }>;
 }

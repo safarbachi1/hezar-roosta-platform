@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/geo-hierarchy', [PublicPortalController::class, 'geoHierarchy']);
         Route::get('/villages', [PublicPortalController::class, 'villages']);
         Route::get('/villages/{id}', [PublicPortalController::class, 'showVillage'])->whereNumber('id');
+        Route::post('/villages/ai-profile', [PublicPortalController::class, 'villageAiProfile']);
         Route::get('/projects', [PublicPortalController::class, 'projects']);
         Route::get('/projects/{id}', [PublicPortalController::class, 'showProject'])->whereNumber('id');
         Route::post('/feedback', [PublicPortalController::class, 'submitFeedback'])->middleware('throttle:public-feedback');
@@ -64,6 +65,8 @@ Route::prefix('v1')->group(function () {
         // IAM
         Route::prefix('iam')->group(function () {
             Route::get('/organizations', [IamController::class, 'organizations']);
+            Route::post('/organizations', [IamController::class, 'storeOrganization']);
+            Route::put('/organizations/{id}', [IamController::class, 'updateOrganization'])->whereNumber('id');
             Route::get('/provinces', [IamController::class, 'provinces']);
             Route::get('/roles', [IamController::class, 'roles']);
             Route::post('/roles', [IamController::class, 'storeRole']);

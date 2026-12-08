@@ -7,9 +7,12 @@ import {
   Bell,
   Bot,
   Briefcase,
+  Building2,
+  ChevronDown,
   FileSpreadsheet,
   Globe,
   Headphones,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
@@ -21,6 +24,7 @@ import {
   ShieldCheck,
   Sun,
   TrendingUp,
+  Users,
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
@@ -34,6 +38,14 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   visible: boolean;
+  badge?: number;
+}
+
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  items: NavItem[];
 }
 
 export function AppShell({
@@ -53,6 +65,41 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [activeQueryTab, setActiveQueryTab] = useState<string>("");
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    operations: true,
+    villages: true,
+    iam: false,
+    security: false,
+    reports: false,
+    settings: false,
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (typeof window !== "undefined") {
+        const sp = new URLSearchParams(window.location.search);
+        const tab = sp.get("tab") || "";
+        setActiveQueryTab(tab);
+        if (pathname.startsWith("/projects") || pathname.startsWith("/effectiveness")) {
+          setOpenGroups((prev) => ({ ...prev, operations: true }));
+        } else if (pathname.startsWith("/villages") || pathname.startsWith("/gis")) {
+          setOpenGroups((prev) => ({ ...prev, villages: true }));
+        } else if (pathname.startsWith("/admin")) {
+          if (tab === "security" || tab === "sync") {
+            setOpenGroups((prev) => ({ ...prev, security: true }));
+          } else {
+            setOpenGroups((prev) => ({ ...prev, iam: true }));
+          }
+        } else if (pathname.startsWith("/reports") || pathname.startsWith("/support")) {
+          setOpenGroups((prev) => ({ ...prev, reports: true }));
+        } else if (pathname.startsWith("/integrations")) {
+          setOpenGroups((prev) => ({ ...prev, settings: true }));
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -69,7 +116,7 @@ export function AppShell({
       .catch(() => {});
   }, [user, pathname]);
 
-  const navItems: NavItem[] = useMemo(() => {
+  const navGroups: NavGroup[] = useMemo(() => {
     const canSeeAdmin = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
     const canSeeSyncOnly = !canSeeAdmin && hasRole(["supervisor"]);
     const canSeeGis = !hasRole(["support_agent"]) || hasRole(["holding_admin", "holding_exec"]);
@@ -77,68 +124,146 @@ export function AppShell({
       "holding_admin",
       "holding_exec",
       "company_ceo",
+      "finance_deputy",
+      "planning_deputy",
       "company_pm",
       "supervisor",
       "evaluator",
     ]);
 
-    return [
+    const groups: NavGroup[] = [
       {
-        href: "/dashboard",
-        label: "داشبورد اختصاصی",
-        icon: LayoutDashboard,
-        visible: true,
-      },
-      {
-        href: "/projects",
+        id: "operations",
         label: "عملیات و پروژه‌ها",
         icon: Briefcase,
-        visible: !hasRole("support_agent") || roles.length > 1,
+        items: [
+          {
+            href: "/projects",
+            label: "پرونده‌ها و پروژه‌ها",
+            icon: Briefcase,
+            visible: !hasRole("support_agent") || roles.length > 1,
+          },
+          {
+            href: "/effectiveness",
+            label: "ارزیابی اثربخشی و پایداری",
+            icon: TrendingUp,
+            visible: canSeeEffectiveness,
+          },
+        ],
       },
       {
-        href: "/villages",
-        label: "روستاها و امتیازدهی",
+        id: "villages",
+        label: "روستاها و نقشه GIS",
         icon: MapPin,
-        visible: true,
+        items: [
+          {
+            href: "/villages",
+            label: "شناسنامه و امتیازدهی روستاها",
+            icon: MapPin,
+            visible: true,
+          },
+          {
+            href: "/gis",
+            label: "نقشه جامع GIS ایران",
+            icon: MapIcon,
+            visible: canSeeGis,
+          },
+        ],
       },
       {
-        href: "/gis",
-        label: "نقشه جامع GIS ایران",
-        icon: MapIcon,
-        visible: canSeeGis,
+        id: "iam",
+        label: "ساختار، کاربران و دسترسی‌ها",
+        icon: Users,
+        items: [
+          {
+            href: "/admin?tab=orgs",
+            label: "ساختار سازمانی و استان‌ها",
+            icon: Building2,
+            visible: canSeeAdmin,
+          },
+          {
+            href: "/admin?tab=users",
+            label: "کاربران، کمربسته‌ها و تفویض",
+            icon: Users,
+            visible: canSeeAdmin,
+          },
+          {
+            href: "/admin?tab=roles",
+            label: "نقش‌ها و ماتریس مجوزها",
+            icon: KeyRound,
+            visible: canSeeAdmin,
+          },
+        ],
       },
       {
-        href: "/effectiveness",
-        label: "ارزیابی اثربخشی و پایداری",
-        icon: TrendingUp,
-        visible: canSeeEffectiveness,
-      },
-      {
-        href: "/reports",
-        label: "گزارش‌ها و خروجی Excel",
-        icon: FileSpreadsheet,
-        visible: true,
-      },
-      {
-        href: "/support",
-        label: "پیام‌رسانی، تیکتینگ و اعلان‌ها",
-        icon: Headphones,
-        visible: true,
-      },
-      {
-        href: "/integrations",
-        label: "تنظیمات پیامک و هوش مصنوعی",
-        icon: Settings2,
-        visible: hasRole(["holding_admin", "holding_exec"]),
-      },
-      {
-        href: "/admin",
-        label: canSeeSyncOnly ? "تعارض‌های همگام‌سازی" : "کاربران، دسترسی‌ها و امنیت",
+        id: "security",
+        label: "امنیت سامانه",
         icon: ShieldCheck,
-        visible: canSeeAdmin || canSeeSyncOnly,
+        items: [
+          {
+            href: "/admin?tab=security",
+            label: "نشست‌های فعال و ممیزی",
+            icon: ShieldCheck,
+            visible: canSeeAdmin,
+          },
+          {
+            href: "/admin?tab=sync",
+            label: "تعارض‌های همگام‌سازی",
+            icon: ShieldCheck,
+            visible: canSeeAdmin || canSeeSyncOnly,
+          },
+        ],
       },
-    ].filter((item) => item.visible);
-  }, [hasRole, roles.length]);
+      {
+        id: "reports",
+        label: "گزارش‌ها و پشتیبانی",
+        icon: FileSpreadsheet,
+        items: [
+          {
+            href: "/reports",
+            label: "گزارش‌ها و خروجی Excel",
+            icon: FileSpreadsheet,
+            visible: true,
+          },
+          {
+            href: "/support",
+            label: "پیام‌رسانی و تیکتینگ",
+            icon: Headphones,
+            visible: true,
+            badge: unreadCount,
+          },
+        ],
+      },
+      {
+        id: "settings",
+        label: "تنظیمات و یکپارچه‌سازی",
+        icon: Settings2,
+        items: [
+          {
+            href: "/integrations",
+            label: "درگاه پیامک و هوش مصنوعی",
+            icon: Settings2,
+            visible: hasRole(["holding_admin", "holding_exec"]),
+          },
+        ],
+      },
+    ];
+
+    return groups
+      .map((g) => ({ ...g, items: g.items.filter((i) => i.visible) }))
+      .filter((g) => g.items.length > 0);
+  }, [hasRole, roles.length, unreadCount]);
+
+  const isNavItemActive = (href: string) => {
+    const [basePath, query] = href.split("?");
+    if (query) {
+      const targetTab = new URLSearchParams(query).get("tab") || "";
+      if (pathname !== basePath) return false;
+      if (!activeQueryTab && targetTab === "orgs") return true;
+      return activeQueryTab === targetTab;
+    }
+    return pathname === basePath || pathname.startsWith(`${basePath}/`);
+  };
 
   if (loading) {
     return (
@@ -199,35 +324,87 @@ export function AppShell({
           )}
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto pl-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pl-1">
+          <Link
+            href="/dashboard"
+            onClick={() => setMobileOpen(false)}
+            className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+              pathname === "/dashboard"
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <LayoutDashboard className="h-4 w-4 shrink-0" />
+            داشبورد
+          </Link>
+
+          {navGroups.map((group) => {
+            const GroupIcon = group.icon;
+            const isOpen = !!openGroups[group.id];
+            const hasActiveChild = group.items.some((it) => isNavItemActive(it.href));
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-semibold transition ${
-                  active
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </span>
-                {item.href === "/support" && unreadCount > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active ? "bg-white text-emerald-700" : "bg-rose-500 text-white"
-                    }`}
-                  >
-                    {formatFaNumber(unreadCount)}
+              <div key={group.id} className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenGroups((prev) => ({ ...prev, [group.id]: !prev[group.id] }))
+                  }
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    hasActiveChild
+                      ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <GroupIcon className="h-4 w-4 shrink-0" />
+                    <span>{group.label}</span>
                   </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="mr-3 space-y-0.5 border-r border-[var(--border-color)] pr-2">
+                    {group.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      const active = isNavItemActive(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => {
+                            if (item.href.includes("?tab=")) {
+                              setActiveQueryTab(item.href.split("?tab=")[1] || "");
+                            }
+                            setMobileOpen(false);
+                          }}
+                          className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-[11px] font-medium transition ${
+                            active
+                              ? "bg-emerald-600 font-bold text-white shadow-sm"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <ItemIcon className="h-3.5 w-3.5 shrink-0" />
+                            {item.label}
+                          </span>
+                          {item.badge && item.badge > 0 ? (
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                active ? "bg-white text-emerald-700" : "bg-rose-500 text-white"
+                              }`}
+                            >
+                              {formatFaNumber(item.badge)}
+                            </span>
+                          ) : null}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 )}
-              </Link>
+              </div>
             );
           })}
         </nav>

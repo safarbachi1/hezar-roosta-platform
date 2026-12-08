@@ -5,10 +5,14 @@ import {
   Activity,
   Building2,
   CheckCircle2,
+  Columns3,
+  FileSpreadsheet,
   GitMerge,
   Key,
   Loader2,
   Lock,
+  Network,
+  Pencil,
   Plus,
   Save,
   ShieldAlert,
@@ -18,7 +22,7 @@ import {
   UserX,
   Users,
 } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, ApiError, downloadReportExport } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { ROLE_LABELS, SECTOR_LABELS, formatFaDate, formatFaNumber } from "@/lib/persian";
 import {
@@ -105,6 +109,34 @@ export default function AdminPage() {
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleDisplay, setNewRoleDisplay] = useState("");
   const [newRoleDesc, setNewRoleDesc] = useState("");
+
+  // Organization View Mode & Create/Edit Modal
+  const [orgViewMode, setOrgViewMode] = useState<"columns" | "network">("columns");
+  const [orgModalOpen, setOrgModalOpen] = useState(false);
+  const [editingOrg, setEditingOrg] = useState<Organization | null>(null);
+  const [savingOrg, setSavingOrg] = useState(false);
+  const [orgForm, setOrgForm] = useState({
+    name: "",
+    type: "subsidiary" as "holding" | "subsidiary",
+    sector: "agriculture",
+    parent_id: "",
+    national_id: "",
+    description: "",
+    is_active: true,
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncTabFromUrl = () => {
+      const q = new URLSearchParams(window.location.search).get("tab");
+      if (q && ["orgs", "users", "roles", "security", "sync"].includes(q)) {
+        setTab(q as AdminTab);
+      }
+    };
+    syncTabFromUrl();
+    window.addEventListener("popstate", syncTabFromUrl);
+    return () => window.removeEventListener("popstate", syncTabFromUrl);
+  }, []);
 
   const canManageUsers = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
   const canViewRoles = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
@@ -195,6 +227,72 @@ export default function AdminPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در ایجاد کاربر.");
     }
+  }
+
+  async function handleSaveOrganization(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingOrg(true);
+    setError(null);
+    try {
+      const payload = {
+        name: orgForm.name,
+        type: orgForm.type,
+        sector: orgForm.sector,
+        parent_id: orgForm.parent_id ? Number(orgForm.parent_id) : null,
+        national_id: orgForm.national_id || null,
+        description: orgForm.description || null,
+        is_active: orgForm.is_active,
+      };
+      if (editingOrg) {
+        await apiFetch(`/iam/organizations/${editingOrg.id}`, {
+          method: "PUT",
+          body: payload,
+        });
+        setFeedback(`مشخصات «${orgForm.name}» با موفقیت به‌روزرسانی شد.`);
+      } else {
+        await apiFetch("/iam/organizations", {
+          method: "POST",
+          body: payload,
+        });
+        setFeedback(`واحد سازمانی «${orgForm.name}» با موفقیت ایجاد شد.`);
+      }
+      setOrgModalOpen(false);
+      setEditingOrg(null);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ذخیره اطلاعات سازمان.");
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
+  function openCreateOrgModal() {
+    const holdingOrg = orgs.find((o) => o.type === "holding");
+    setEditingOrg(null);
+    setOrgForm({
+      name: "",
+      type: "subsidiary",
+      sector: "agriculture",
+      parent_id: holdingOrg ? String(holdingOrg.id) : "",
+      national_id: "",
+      description: "",
+      is_active: true,
+    });
+    setOrgModalOpen(true);
+  }
+
+  function openEditOrgModal(org: Organization) {
+    setEditingOrg(org);
+    setOrgForm({
+      name: org.name,
+      type: org.type,
+      sector: org.sector,
+      parent_id: org.parent_id ? String(org.parent_id) : "",
+      national_id: org.national_id || "",
+      description: org.description || "",
+      is_active: org.is_active ?? true,
+    });
+    setOrgModalOpen(true);
   }
 
   async function handleToggleUserStatus(target: PlatformUser) {
@@ -375,43 +473,220 @@ export default function AdminPage() {
         <>
           {/* TAB 1: Organizations & Provinces */}
           {tab === "orgs" && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card title="ساختار هلدینگ و شرکت‌های تابعه تخصصی">
-                <div className="space-y-3">
-                  {orgs.map((org) => (
-                    <div
-                      key={org.id}
-                      className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5 text-xs"
-                    >
-                      <div>
-                        <div className="font-extrabold">{org.name}</div>
-                        <div className="mt-0.5 text-[var(--text-secondary)]">{org.description}</div>
-                      </div>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                        {SECTOR_LABELS[org.sector] || org.sector}
-                      </span>
-                    </div>
-                  ))}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-4 py-3">
+                <div className="inline-flex overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] text-xs font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setOrgViewMode("columns")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 transition ${
+                      orgViewMode === "columns" ? "bg-emerald-600 text-white" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <Columns3 className="h-3.5 w-3.5" />
+                    نمای ستونی
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrgViewMode("network")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 transition ${
+                      orgViewMode === "network" ? "bg-emerald-600 text-white" : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <Network className="h-3.5 w-3.5" />
+                    نمای شبکه‌ای و سلسله‌مراتبی
+                  </button>
                 </div>
-              </Card>
 
-              <Card title="استان‌ها و شهرستان‌های عملیاتی">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {provinces.map((prov) => (
-                    <div
-                      key={prov.id}
-                      className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs"
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void downloadReportExport("organizations", "xlsx")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                    خروجی Excel ساختار
+                  </button>
+                  {canEditRoles && (
+                    <button
+                      type="button"
+                      onClick={openCreateOrgModal}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                     >
-                      <div className="font-bold text-sky-700 dark:text-sky-300">
-                        {prov.name} ({prov.code})
+                      <Plus className="h-4 w-4" />
+                      افزودن سازمان / شرکت تابعه
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {orgViewMode === "network" ? (
+                <Card
+                  title="نمودار شبکه‌ای ساختار هلدینگ و شرکت‌های تابعه"
+                  subtitle="نمایش پیوندهای بالاسری هلدینگ با شرکت‌های تخصصی تابعه"
+                >
+                  <div className="relative overflow-x-auto py-6">
+                    <div className="mx-auto flex min-w-[680px] max-w-5xl flex-col items-center gap-6">
+                      {/* Top Holding / Parent Nodes */}
+                      <div className="flex flex-wrap justify-center gap-4">
+                        {orgs
+                          .filter((o) => o.type === "holding" || !o.parent_id)
+                          .map((holding) => (
+                            <div
+                              key={holding.id}
+                              className="relative w-80 rounded-2xl border-2 border-emerald-500 bg-gradient-to-br from-emerald-600 to-teal-700 p-4 text-white shadow-lg transition hover:-translate-y-0.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold">
+                                    نهاد بالاسری • {SECTOR_LABELS[holding.sector] || holding.sector}
+                                  </span>
+                                  <div className="mt-1.5 text-sm font-black">{holding.name}</div>
+                                  <div className="mt-1 text-[11px] text-emerald-100">{holding.description}</div>
+                                </div>
+                                {canEditRoles && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditOrgModal(holding)}
+                                    className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25"
+                                    title="ویرایش"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
                       </div>
-                      <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                        شهرستان‌ها: {(prov.counties || []).map((c) => c.name).join("، ") || "—"}
+
+                      {/* Animated SVG Connectors */}
+                      <svg className="h-12 w-full max-w-4xl" viewBox="0 0 800 50" preserveAspectRatio="none">
+                        <line
+                          x1="400"
+                          y1="0"
+                          x2="400"
+                          y2="25"
+                          stroke="#10b981"
+                          strokeWidth="2.5"
+                          strokeDasharray="6 4"
+                        />
+                        <line
+                          x1="100"
+                          y1="25"
+                          x2="700"
+                          y2="25"
+                          stroke="#10b981"
+                          strokeWidth="2.5"
+                          strokeDasharray="6 4"
+                        />
+                        {[100, 300, 500, 700].map((x) => (
+                          <g key={x}>
+                            <line
+                              x1={x}
+                              y1="25"
+                              x2={x}
+                              y2="50"
+                              stroke="#0284c7"
+                              strokeWidth="2.5"
+                              strokeDasharray="5 4"
+                            />
+                            <circle cx={x} cy="25" r="4" fill="#10b981">
+                              <animate attributeName="r" values="3;5;3" dur="2s" repeatCount="indefinite" />
+                            </circle>
+                          </g>
+                        ))}
+                      </svg>
+
+                      {/* Subsidiary Nodes */}
+                      <div className="grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        {orgs
+                          .filter((o) => o.type === "subsidiary" && o.parent_id)
+                          .map((sub) => (
+                            <div
+                              key={sub.id}
+                              className="group relative rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4 text-xs shadow-sm transition-all hover:-translate-y-1 hover:border-sky-500 hover:shadow-md"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                                  {SECTOR_LABELS[sub.sector] || sub.sector}
+                                </span>
+                                {canEditRoles && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditOrgModal(sub)}
+                                    className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                    title="ویرایش"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <div className="mt-2 font-extrabold text-[var(--text-primary)]">{sub.name}</div>
+                              <div className="mt-1 line-clamp-2 text-[11px] leading-5 text-[var(--text-secondary)]">
+                                {sub.description || "واحد تخصصی زیرمجموعه"}
+                              </div>
+                              <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border-color)] pt-2 text-[10px] text-[var(--text-secondary)]">
+                                <span>{sub.is_active === false ? "غیرفعال" : "فعال"}</span>
+                                <span className="font-mono">{sub.national_id || `ORG-${sub.id}`}</span>
+                              </div>
+                            </div>
+                          ))}
                       </div>
                     </div>
-                  ))}
+                  </div>
+                </Card>
+              ) : (
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <Card title="ساختار هلدینگ و شرکت‌های تابعه تخصصی">
+                    <div className="max-h-[460px] space-y-3 overflow-y-auto pl-1">
+                      {orgs.map((org) => (
+                        <div
+                          key={org.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5 text-xs"
+                        >
+                          <div>
+                            <div className="font-extrabold">{org.name}</div>
+                            <div className="mt-0.5 text-[var(--text-secondary)]">{org.description}</div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                              {SECTOR_LABELS[org.sector] || org.sector}
+                            </span>
+                            {canEditRoles && (
+                              <button
+                                type="button"
+                                onClick={() => openEditOrgModal(org)}
+                                className="rounded-lg border border-[var(--border-color)] p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                                title="ویرایش سازمان"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+
+                  <Card title="استان‌ها و شهرستان‌های عملیاتی">
+                    <div className="grid max-h-[460px] gap-3 overflow-y-auto pl-1 sm:grid-cols-2">
+                      {provinces.map((prov) => (
+                        <div
+                          key={prov.id}
+                          className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs"
+                        >
+                          <div className="font-bold text-sky-700 dark:text-sky-300">
+                            {prov.name} ({prov.code})
+                          </div>
+                          <div className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                            شهرستان‌ها: {(prov.counties || []).map((c) => c.name).join("، ") || "—"}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
                 </div>
-              </Card>
+              )}
             </div>
           )}
 
@@ -421,14 +696,24 @@ export default function AdminPage() {
               title="مدیریت کاربران، راهبران و کمربسته‌های روستا، و تفویض اختیار"
               subtitle="انتساب دقیق محدوده ABAC (شرکت، استان، روستای مشخص، پروژه مشخص و بازه زمانی تفویض)"
               action={
-                <button
-                  type="button"
-                  onClick={() => setCreateUserOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-                >
-                  <Plus className="h-4 w-4" />
-                  ایجاد کاربر جدید
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void downloadReportExport("users", "xlsx")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                    خروجی Excel کاربران
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateUserOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Plus className="h-4 w-4" />
+                    ایجاد کاربر جدید
+                  </button>
+                </div>
               }
             >
               <div className="max-h-[420px] overflow-auto">
@@ -548,15 +833,26 @@ export default function AdminPage() {
                 <Card
                   title="فهرست نقش‌های سامانه"
                   action={
-                    canEditRoles && (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setNewRoleOpen(true)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                        onClick={() => void downloadReportExport("roles", "xlsx")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] px-2 py-1.5 text-[11px] font-bold hover:bg-[var(--bg-subtle)]"
+                        title="خروجی اکسل نقش‌ها"
                       >
-                        <Plus className="h-3.5 w-3.5" /> نقش جدید
+                        <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                        Excel
                       </button>
-                    )
+                      {canEditRoles && (
+                        <button
+                          type="button"
+                          onClick={() => setNewRoleOpen(true)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> نقش جدید
+                        </button>
+                      )}
+                    </div>
                   }
                 >
                   <div className="space-y-2">
@@ -1066,6 +1362,112 @@ export default function AdminPage() {
           />
           <button type="submit" className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white">
             ایجاد نقش
+          </button>
+        </form>
+      </Modal>
+
+      {/* Create / Edit Organization Modal */}
+      <Modal
+        open={orgModalOpen}
+        onClose={() => {
+          setOrgModalOpen(false);
+          setEditingOrg(null);
+        }}
+        title={editingOrg ? `ویرایش واحد سازمانی: ${editingOrg.name}` : "افزودن سازمان یا شرکت تابعه جدید"}
+      >
+        <form onSubmit={handleSaveOrganization} className="space-y-3 text-xs">
+          <div>
+            <label className="mb-1 block font-semibold">نام سازمان / شرکت *</label>
+            <input
+              required
+              type="text"
+              value={orgForm.name}
+              onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
+              placeholder="مثلاً: شرکت توسعه صنایع تبدیلی روستایی"
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">نوع ساختار *</label>
+              <select
+                value={orgForm.type}
+                onChange={(e) => setOrgForm({ ...orgForm, type: e.target.value as "holding" | "subsidiary" })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="holding">هلدینگ / نهاد بالاسری</option>
+                <option value="subsidiary">شرکت تابعه تخصصی</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">حوزه تخصصی *</label>
+              <select
+                value={orgForm.sector}
+                onChange={(e) => setOrgForm({ ...orgForm, sector: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="holding">هلدینگ و راهبری</option>
+                <option value="agriculture">کشاورزی</option>
+                <option value="livestock">دامپروری</option>
+                <option value="fisheries">شیلات</option>
+                <option value="tourism">گردشگری</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">سازمان بالاسری (Parent)</label>
+              <select
+                value={orgForm.parent_id}
+                onChange={(e) => setOrgForm({ ...orgForm, parent_id: e.target.value })}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+              >
+                <option value="">بدون بالاسری (ریشه)</option>
+                {orgs
+                  .filter((o) => !editingOrg || o.id !== editingOrg.id)
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">شناسه ملی / کد سازمانی</label>
+              <input
+                type="text"
+                value={orgForm.national_id}
+                onChange={(e) => setOrgForm({ ...orgForm, national_id: e.target.value })}
+                placeholder="1010..."
+                dir="ltr"
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 font-mono"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold">شرح مأموریت و وظایف</label>
+            <textarea
+              rows={2}
+              value={orgForm.description}
+              onChange={(e) => setOrgForm({ ...orgForm, description: e.target.value })}
+              className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
+            />
+          </div>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={orgForm.is_active}
+              onChange={(e) => setOrgForm({ ...orgForm, is_active: e.target.checked })}
+            />
+            واحد سازمانی فعال است
+          </label>
+          <button
+            type="submit"
+            disabled={savingOrg}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {savingOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {editingOrg ? "ذخیره تغییرات سازمان" : "ثبت واحد سازمانی جدید"}
           </button>
         </form>
       </Modal>
