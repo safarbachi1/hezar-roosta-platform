@@ -11,9 +11,11 @@ use App\Modules\PublicPortal\Models\PublicFeedback;
 use App\Modules\PublicPortal\Transformers\PublicAllowlistTransformer;
 use App\Modules\Villages\Models\Village;
 use App\Support\ApiResponse;
+use App\Support\OpenAiClientService;
 use App\Support\SpatialHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class PublicPortalController extends Controller
@@ -52,10 +54,20 @@ class PublicPortalController extends Controller
             ->where('classification', '!=', 'confidential')
             ->get();
 
+        $projectsByVillage = $projects->groupBy('village_id');
+
         $features = [];
         foreach ($villages as $village) {
             $props = PublicAllowlistTransformer::village($village);
             $props['layer'] = 'village';
+            $villageProjects = $projectsByVillage->get($village->id, collect());
+            $props['involved_companies'] = $villageProjects
+                ->map(fn (Project $p) => $p->company?->name)
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+            $props['projects_count'] = $villageProjects->count();
             $features[] = SpatialHelper::toPointFeature((float) $village->lat, (float) $village->lng, $props, 'village-' . $village->id);
         }
 
@@ -173,8 +185,83 @@ class PublicPortalController extends Controller
             ]);
         }
 
-        // Deterministic + AI-assisted estimation when village is not yet registered in villages table
-        $seed = abs(crc32($vName . $pName));
+        // 1. Try OpenAI (if configured) + OpenStreetMap Nominatim for accurate GPS coordinates & realistic village profile
+        $lat = null;
+        $lng = null;
+
+        try {
+            $qParts = array_filter([$vName, $cName, $pName, 'ایران']);
+            $nomHttp = Http::timeout(4)->withHeaders(['User-Agent' => 'HezarRoostaPlatform/1.0']);
+            if (app()->isLocal()) {
+                $nomHttp = $nomHttp->withoutVerifying();
+            }
+            $nomResp = $nomHttp->get('https://nominatim.openstreetmap.org/search', [
+                'format' => 'json',
+                'limit' => 1,
+                'q' => implode(', ', $qParts),
+            ]);
+            if ($nomResp->successful()) {
+                $nomData = $nomResp->json();
+                if (is_array($nomData) && isset($nomData[0]['lat'], $nomData[0]['lon'])) {
+                    $lat = round((float) $nomData[0]['lat'], 5);
+                    $lng = round((float) $nomData[0]['lon'], 5);
+                }
+            }
+        } catch (\Throwable) {
+            // Fall through to province center or OpenAI
+        }
+
+        $openAi = app(OpenAiClientService::class);
+        if ($openAi->isLiveConfigured()) {
+            $prompt = "برای روستای/شهر «{$vName}» در شهرستان «{$cName}» استان «{$pName}» ایران، یک برآورد فنی به فرمت JSON برگردان با کلیدهای: lat (عدد عرض جغرافیایی), lng (عدد طول جغرافیایی), population (عدد صحیح), active_workforce (عدد صحیح), water_status (یکی از abundant, moderate, scarce, critical), water_score (0-100), infrastructure_score (0-100), agriculture_capacity (0-100), livestock_capacity (0-100), fisheries_capacity (0-100), tourism_capacity (0-100), food_processing_capacity (0-100), market_access (0-100), social_readiness (0-100), primary_sector (یکی از agriculture, livestock, fisheries, tourism), ai_summary (دو جمله فارسی تحلیل اقلیمی و اقتصادی).";
+            $aiRaw = $openAi->chat('تو تحلیلگر ارشد جغرافیایی و توسعه روستایی ایران هستی. فقط JSON معتبر برگردان.', $prompt, true, 650);
+            if ($aiRaw) {
+                $parsed = json_decode($aiRaw, true);
+                if (is_array($parsed)) {
+                    $finalLat = $lat ?? (isset($parsed['lat']) ? round((float) $parsed['lat'], 5) : 35.6892);
+                    $finalLng = $lng ?? (isset($parsed['lng']) ? round((float) $parsed['lng'], 5) : 51.3890);
+
+                    return ApiResponse::success([
+                        'source' => 'openai_live',
+                        'village' => [
+                            'name' => $vName,
+                            'province_name' => $pName,
+                            'county_name' => $cName,
+                            'district_name' => $dName,
+                            'lat' => $finalLat,
+                            'lng' => $finalLng,
+                            'population' => (int) ($parsed['population'] ?? 1200),
+                            'active_workforce' => (int) ($parsed['active_workforce'] ?? 540),
+                            'water_status' => $parsed['water_status'] ?? 'moderate',
+                            'water_score' => (float) ($parsed['water_score'] ?? 65),
+                            'infrastructure_score' => (float) ($parsed['infrastructure_score'] ?? 68),
+                            'agriculture_capacity' => (float) ($parsed['agriculture_capacity'] ?? 72),
+                            'livestock_capacity' => (float) ($parsed['livestock_capacity'] ?? 60),
+                            'fisheries_capacity' => (float) ($parsed['fisheries_capacity'] ?? 25),
+                            'tourism_capacity' => (float) ($parsed['tourism_capacity'] ?? 55),
+                            'food_processing_capacity' => (float) ($parsed['food_processing_capacity'] ?? 64),
+                            'market_access' => (float) ($parsed['market_access'] ?? 65),
+                            'social_readiness' => (float) ($parsed['social_readiness'] ?? 75),
+                            'primary_sector' => $parsed['primary_sector'] ?? 'agriculture',
+                        ],
+                        'ai_summary' => $parsed['ai_summary'] ?? "تحلیل زنده مدل زبانی برای {$vName} تولید شد.",
+                    ]);
+                }
+            }
+        }
+
+        // 2. Fallback: Province coordinates + deterministic village-specific offset
+        $seed = abs(crc32($vName . $cName . $pName));
+        if ($lat === null || $lng === null) {
+            $provModel = Province::where('name', 'like', "%{$pName}%")->first();
+            $baseLat = (float) ($provModel?->center_lat ?? 32.4279);
+            $baseLng = (float) ($provModel?->center_lng ?? 53.6880);
+            $latOffset = (($seed % 400) - 200) / 1000.0;
+            $lngOffset = ((($seed >> 4) % 400) - 200) / 1000.0;
+            $lat = round($baseLat + $latOffset, 5);
+            $lng = round($baseLng + $lngOffset, 5);
+        }
+
         $pop = 450 + ($seed % 2800);
         $workforce = (int) round($pop * 0.46);
         $waterScore = 45 + ($seed % 45);
@@ -183,6 +270,7 @@ class PublicPortalController extends Controller
         $live = 45 + (($seed >> 4) % 45);
         $fish = str_contains($pName, 'گیلان') || str_contains($pName, 'مازندران') || str_contains($pName, 'هرمزگان') || str_contains($pName, 'بوشهر') ? 75 : 25;
         $tour = 50 + (($seed >> 5) % 42);
+        $foodProc = 48 + (($seed >> 6) % 44);
 
         return ApiResponse::success([
             'source' => 'ai_estimated',
@@ -191,6 +279,8 @@ class PublicPortalController extends Controller
                 'province_name' => $pName,
                 'county_name' => $cName,
                 'district_name' => $dName,
+                'lat' => $lat,
+                'lng' => $lng,
                 'population' => $pop,
                 'active_workforce' => $workforce,
                 'water_status' => $waterScore >= 70 ? 'abundant' : ($waterScore >= 55 ? 'moderate' : 'scarce'),
@@ -200,11 +290,12 @@ class PublicPortalController extends Controller
                 'livestock_capacity' => $live,
                 'fisheries_capacity' => $fish,
                 'tourism_capacity' => $tour,
-                'market_access' => 62,
-                'social_readiness' => 74,
+                'food_processing_capacity' => $foodProc,
+                'market_access' => 62 + ($seed % 25),
+                'social_readiness' => 70 + (($seed >> 2) % 22),
                 'primary_sector' => $agri >= $live && $agri >= $tour ? 'agriculture' : ($live >= $tour ? 'livestock' : 'tourism'),
             ],
-            'ai_summary' => "این برآورد توسط موتور تحلیل هوشمند بر اساس اقلیم استان {$pName}" . ($cName ? " و شهرستان {$cName}" : '') . ' تولید شده است و پس از بازدید کمربسته روستا قابل نهایی‌سازی است.',
+            'ai_summary' => "این برآورد و مختصات جغرافیایی ({$lat}, {$lng}) بر اساس موقعیت استان {$pName}" . ($cName ? " و شهرستان {$cName}" : '') . ' تولید شده است و پس از بازدید کمربسته روستا قابل نهایی‌سازی است.',
         ]);
     }
 

@@ -987,6 +987,15 @@ export function PublicPortalView() {
                           <div>استان: <strong>{activeMapFeature.properties.province_name}</strong></div>
                           <div>امتیاز ارزیابی روستا: <strong>{formatFaNumber(activeMapFeature.properties.composite_score, 1)} از ۱۰۰</strong></div>
                           <div>وضعیت: <strong>{SELECTION_STATUS_LABELS[activeMapFeature.properties.selection_status || ""] || activeMapFeature.properties.selection_status}</strong></div>
+                          {Array.isArray(activeMapFeature.properties.involved_companies) &&
+                            activeMapFeature.properties.involved_companies.length > 0 && (
+                              <div>
+                                شرکت‌های دخیل و فعال:{" "}
+                                <strong className="text-emerald-700 dark:text-emerald-300">
+                                  {activeMapFeature.properties.involved_companies.join("، ")}
+                                </strong>
+                              </div>
+                            )}
                           <button
                             type="button"
                             onClick={() => {

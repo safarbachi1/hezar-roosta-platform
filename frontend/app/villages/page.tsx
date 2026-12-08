@@ -2,9 +2,29 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Plus, Search, Sliders, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FileDown,
+  FileText,
+  FolderPlus,
+  Loader2,
+  Plus,
+  Printer,
+  Scale,
+  Search,
+  Sliders,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import {
+  buildVillageComparisonHtml,
+  ComparisonRow,
+  downloadRtlWordDoc,
+  printRtlPdf,
+} from "@/lib/document-export";
 import {
   SECTOR_LABELS,
   SELECTION_STATUS_LABELS,
@@ -63,11 +83,29 @@ export default function VillagesPage() {
     livestock_capacity: "60",
     fisheries_capacity: "20",
     tourism_capacity: "65",
+    food_processing_capacity: "60",
     market_access: "70",
     social_readiness: "80",
     primary_sector: "agriculture",
     selection_status: "candidate",
   });
+
+  // Extensible criteria add form
+  const [newCritLabel, setNewCritLabel] = useState("");
+  const [newCritKey, setNewCritKey] = useState("");
+  const [newCritWeight, setNewCritWeight] = useState("10");
+
+  // Human vs AI Comparison Modal
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [comparingAi, setComparingAi] = useState(false);
+  const [savingDoc, setSavingDoc] = useState(false);
+  const [compareData, setCompareData] = useState<{
+    aiVillage: Record<string, unknown>;
+    aiSummary: string;
+    humanComposite: number;
+    aiComposite: number;
+    rows: ComparisonRow[];
+  } | null>(null);
 
   const canManageVillage = hasRole([
     "holding_admin",
@@ -127,6 +165,12 @@ export default function VillagesPage() {
     setSavingCriteria(true);
     setError(null);
     try {
+      const activeTotal = criteria.filter((c) => c.is_active).reduce((s, c) => s + Number(c.weight_pct || 0), 0);
+      if (Math.abs(activeTotal - 100) > 0.5) {
+        setError(`مجموع وزن شاخص‌های فعال باید ۱۰۰٪ باشد (مجموع فعلی: ${formatFaNumber(activeTotal)}٪).`);
+        setSavingCriteria(false);
+        return;
+      }
       const res = await apiFetch<ScoringCriterion[]>("/villages/scoring-criteria", {
         method: "PUT",
         body: {
@@ -134,7 +178,7 @@ export default function VillagesPage() {
             key: c.key,
             label: c.label,
             weight_pct: Number(c.weight_pct),
-            formula_type: c.formula_type,
+            formula_type: c.formula_type || "linear",
             is_active: c.is_active,
           })),
           recalculate_all: true,
@@ -202,12 +246,119 @@ export default function VillagesPage() {
     }
   }
 
-  async function handleCreateVillage(e: React.FormEvent) {
+  function computeCompositePreview(v: {
+    water_score: number;
+    infrastructure_score: number;
+    agriculture_capacity: number;
+    livestock_capacity: number;
+    fisheries_capacity: number;
+    tourism_capacity: number;
+    food_processing_capacity: number;
+    market_access: number;
+    social_readiness: number;
+  }): number {
+    const sectorMax = Math.max(
+      v.agriculture_capacity,
+      v.livestock_capacity,
+      v.fisheries_capacity,
+      v.tourism_capacity,
+      v.food_processing_capacity
+    );
+    return Number(
+      (
+        v.water_score * 0.22 +
+        sectorMax * 0.28 +
+        v.infrastructure_score * 0.16 +
+        v.market_access * 0.14 +
+        v.social_readiness * 0.2
+      ).toFixed(1)
+    );
+  }
+
+  async function handleStartComparison(e: React.FormEvent) {
     e.preventDefault();
+    setComparingAi(true);
+    setError(null);
+    const provName =
+      officialProvinces.find((p) => String(p.id) === divProvId)?.name ||
+      provinces.find((p) => String(p.id) === newVillage.province_id)?.name ||
+      "ایران";
+    const countyName = officialCounties.find((c) => String(c.id) === divCountyId)?.name || "";
+    const districtName = officialDistricts.find((d) => String(d.id) === divDistrictId)?.name || "";
+
+    let aiVil: Record<string, unknown> = {};
+    let aiSum = "تحلیل مقایسه‌ای بر اساس شاخص‌های ثبت‌شده و الگوریتم ارزیابی هوشمند تولید شد.";
+    try {
+      const res = await apiFetch<{ source: string; village: Record<string, unknown>; ai_summary: string }>(
+        "/public/villages/ai-profile",
+        {
+          method: "POST",
+          body: {
+            village_name: newVillage.name,
+            province_name: provName,
+            county_name: countyName || undefined,
+            district_name: districtName || undefined,
+          },
+        }
+      );
+      aiVil = res.data?.village || {};
+      if (res.data?.ai_summary) aiSum = res.data.ai_summary;
+    } catch {
+      // Fallback if request fails
+    }
+
+    const humanVals = {
+      water_score: Number(newVillage.water_score || 0),
+      infrastructure_score: Number(newVillage.infrastructure_score || 0),
+      agriculture_capacity: Number(newVillage.agriculture_capacity || 0),
+      livestock_capacity: Number(newVillage.livestock_capacity || 0),
+      fisheries_capacity: Number(newVillage.fisheries_capacity || 0),
+      tourism_capacity: Number(newVillage.tourism_capacity || 0),
+      food_processing_capacity: Number(newVillage.food_processing_capacity || 0),
+      market_access: Number(newVillage.market_access || 0),
+      social_readiness: Number(newVillage.social_readiness || 0),
+    };
+
+    const aiVals = {
+      water_score: Number(aiVil.water_score ?? humanVals.water_score),
+      infrastructure_score: Number(aiVil.infrastructure_score ?? humanVals.infrastructure_score),
+      agriculture_capacity: Number(aiVil.agriculture_capacity ?? humanVals.agriculture_capacity),
+      livestock_capacity: Number(aiVil.livestock_capacity ?? humanVals.livestock_capacity),
+      fisheries_capacity: Number(aiVil.fisheries_capacity ?? humanVals.fisheries_capacity),
+      tourism_capacity: Number(aiVil.tourism_capacity ?? humanVals.tourism_capacity),
+      food_processing_capacity: Number(aiVil.food_processing_capacity ?? humanVals.food_processing_capacity),
+      market_access: Number(aiVil.market_access ?? humanVals.market_access),
+      social_readiness: Number(aiVil.social_readiness ?? humanVals.social_readiness),
+    };
+
+    const rows: ComparisonRow[] = [
+      { label: "منابع آب و پایداری اقلیم", human: humanVals.water_score, ai: aiVals.water_score },
+      { label: "ظرفیت کشاورزی و باغبانی", human: humanVals.agriculture_capacity, ai: aiVals.agriculture_capacity },
+      { label: "ظرفیت دامپروری و لبنیات", human: humanVals.livestock_capacity, ai: aiVals.livestock_capacity },
+      { label: "ظرفیت شیلات و آبزی‌پروری", human: humanVals.fisheries_capacity, ai: aiVals.fisheries_capacity },
+      { label: "ظرفیت گردشگری و بوم‌گردی", human: humanVals.tourism_capacity, ai: aiVals.tourism_capacity },
+      { label: "ظرفیت صنایع غذایی و تبدیلی", human: humanVals.food_processing_capacity, ai: aiVals.food_processing_capacity },
+      { label: "زیرساخت و راه دسترسی", human: humanVals.infrastructure_score, ai: aiVals.infrastructure_score },
+      { label: "دسترسی به بازار", human: humanVals.market_access, ai: aiVals.market_access },
+      { label: "آمادگی اجتماعی و راهبری", human: humanVals.social_readiness, ai: aiVals.social_readiness },
+    ];
+
+    setCompareData({
+      aiVillage: aiVil,
+      aiSummary: aiSum,
+      humanComposite: computeCompositePreview(humanVals),
+      aiComposite: computeCompositePreview(aiVals),
+      rows,
+    });
+    setComparingAi(false);
+    setCompareOpen(true);
+  }
+
+  async function finalizeCreateVillage(): Promise<Village | null> {
     setCreating(true);
     setError(null);
     try {
-      await apiFetch("/villages", {
+      const res = await apiFetch<Village>("/villages", {
         method: "POST",
         body: {
           ...newVillage,
@@ -225,16 +376,76 @@ export default function VillagesPage() {
           tourism_capacity: Number(newVillage.tourism_capacity),
           market_access: Number(newVillage.market_access),
           social_readiness: Number(newVillage.social_readiness),
+          environmental_limits: {
+            food_processing_capacity: Number(newVillage.food_processing_capacity || 60),
+          },
           classification: "public",
         },
       });
+      setCompareOpen(false);
       setCreateOpen(false);
       setFeedback("شناسنامه روستای جدید ثبت و امتیاز ترکیبی آن محاسبه شد.");
       await loadVillages();
+      return res.data;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در ثبت شناسنامه روستا.");
+      return null;
     } finally {
       setCreating(false);
+    }
+  }
+
+  function getComparisonHtml(): string {
+    if (!compareData) return "";
+    const provName =
+      officialProvinces.find((p) => String(p.id) === divProvId)?.name ||
+      provinces.find((p) => String(p.id) === newVillage.province_id)?.name ||
+      "—";
+    const countyName = officialCounties.find((c) => String(c.id) === divCountyId)?.name || "";
+    return buildVillageComparisonHtml({
+      villageName: newVillage.name,
+      code: newVillage.code,
+      provinceName: provName,
+      countyName,
+      lat: newVillage.lat,
+      lng: newVillage.lng,
+      population: newVillage.population,
+      activeWorkforce: newVillage.active_workforce,
+      primarySectorLabel: SECTOR_LABELS[newVillage.primary_sector] || newVillage.primary_sector,
+      waterStatusLabel: WATER_STATUS_LABELS[newVillage.water_status] || newVillage.water_status,
+      humanComposite: compareData.humanComposite,
+      aiComposite: compareData.aiComposite,
+      aiSummary: compareData.aiSummary,
+      rows: compareData.rows,
+      authorName: user?.name,
+    });
+  }
+
+  async function handleSaveComparisonToDocuments() {
+    if (!compareData) return;
+    setSavingDoc(true);
+    setError(null);
+    try {
+      await apiFetch("/documents", {
+        method: "POST",
+        body: {
+          title: `گزارش ارزیابی مقایسه‌ای روستای ${newVillage.name} (${newVillage.code})`,
+          doc_type: "village_comparison",
+          format: "html_rtl",
+          metadata_json: {
+            human_composite: compareData.humanComposite,
+            ai_composite: compareData.aiComposite,
+            village_name: newVillage.name,
+            code: newVillage.code,
+          },
+          content_html: getComparisonHtml(),
+        },
+      });
+      setFeedback("گزارش ارزیابی مقایسه‌ای با موفقیت در منوی «مستندات و آرشیو» ذخیره شد.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "خطا در ذخیره مستند.");
+    } finally {
+      setSavingDoc(false);
     }
   }
 
@@ -396,8 +607,9 @@ export default function VillagesPage() {
       <Modal
         open={criteriaOpen}
         onClose={() => setCriteriaOpen(false)}
-        title="مدل وزن‌دهی و امتیازدهی انتخاب روستاها"
-        subtitle={`مجموع وزن شاخص‌های فعال فعلی: ${formatFaNumber(totalWeight)}٪`}
+        title="مدل وزن‌دهی و شاخص‌های امتیازدهی روستاها"
+        subtitle="شاخص‌های حوزه‌های تخصصی قابل افزودن و ویرایش هستند؛ مجموع وزن شاخص‌های فعال باید ۱۰۰٪ باشد."
+        maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSaveCriteria} className="space-y-4 text-xs">
           {!canEditCriteria && (
@@ -405,16 +617,69 @@ export default function VillagesPage() {
               ویرایش وزن شاخص‌ها صرفاً توسط مدیر کل یا هیئت‌مدیره هلدینگ مجاز است. شما در حالت مشاهده هستید.
             </AlertBox>
           )}
-          <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2">
+            <span className="font-bold">
+              مجموع وزن شاخص‌های فعال:{" "}
+              <strong className={Math.abs(totalWeight - 100) <= 0.5 ? "text-emerald-600" : "text-rose-600"}>
+                {formatFaNumber(totalWeight)}٪
+              </strong>{" "}
+              از ۱۰۰٪
+            </span>
+            {canEditCriteria && Math.abs(totalWeight - 100) > 0.5 && totalWeight > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const active = criteria.filter((c) => c.is_active);
+                  const sum = active.reduce((s, c) => s + Number(c.weight_pct || 0), 0);
+                  if (sum <= 0) return;
+                  let running = 0;
+                  const activeIdx = criteria.map((c, i) => (c.is_active ? i : -1)).filter((i) => i >= 0);
+                  const next = criteria.map((c) => ({ ...c }));
+                  activeIdx.forEach((idx, pos) => {
+                    if (pos === activeIdx.length - 1) {
+                      next[idx].weight_pct = Math.max(0, Number((100 - running).toFixed(1)));
+                    } else {
+                      const scaled = Number(((next[idx].weight_pct / sum) * 100).toFixed(1));
+                      next[idx].weight_pct = scaled;
+                      running += scaled;
+                    }
+                  });
+                  setCriteria(next);
+                }}
+                className="rounded-lg bg-sky-600 px-2.5 py-1 font-bold text-white hover:bg-sky-700"
+              >
+                تنظیم خودکار به ۱۰۰٪
+              </button>
+            )}
+          </div>
+
+          <div className="max-h-72 space-y-2.5 overflow-y-auto pl-1">
             {criteria.map((c, idx) => (
               <div
                 key={c.key}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3"
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${
+                  c.is_active
+                    ? "border-[var(--border-color)] bg-[var(--bg-canvas)]"
+                    : "border-dashed border-[var(--border-color)] bg-[var(--bg-subtle)] opacity-60"
+                }`}
               >
-                <div className="flex-1">
-                  <div className="font-bold">{c.label}</div>
-                  <div className="text-[11px] text-[var(--text-secondary)]">
-                    کلید: <span className="font-mono">{c.key}</span> • فرمول: {c.formula_type}
+                <div className="flex flex-1 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    disabled={!canEditCriteria}
+                    checked={Boolean(c.is_active)}
+                    onChange={(e) => {
+                      const next = [...criteria];
+                      next[idx] = { ...c, is_active: e.target.checked };
+                      setCriteria(next);
+                    }}
+                    className="accent-emerald-600"
+                  />
+                  <div>
+                    <div className="font-bold">{c.label}</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">
+                      کلید: <span className="font-mono">{c.key}</span>
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -422,7 +687,8 @@ export default function VillagesPage() {
                     type="number"
                     min={0}
                     max={100}
-                    disabled={!canEditCriteria}
+                    step="0.5"
+                    disabled={!canEditCriteria || !c.is_active}
                     value={c.weight_pct}
                     onChange={(e) => {
                       const next = [...criteria];
@@ -433,14 +699,118 @@ export default function VillagesPage() {
                     className="w-20 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-center font-mono font-bold"
                   />
                   <span>٪</span>
+                  {canEditCriteria &&
+                    !["population_workforce", "water_soil", "sector_capacity", "infrastructure", "market_access", "social_readiness"].includes(
+                      c.key
+                    ) && (
+                      <button
+                        type="button"
+                        onClick={() => setCriteria(criteria.filter((_, i) => i !== idx))}
+                        className="rounded-lg p-1 text-rose-600 hover:bg-rose-50"
+                        title="حذف شاخص"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                 </div>
               </div>
             ))}
           </div>
+
+          {canEditCriteria && (
+            <div className="space-y-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3">
+              <div className="font-bold">افزودن شاخص تخصصی جدید (گردشگری، دامپروری، صنایع غذایی، شیلات و...)</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  ["food_processing", "صنایع غذایی و تبدیلی"],
+                  ["tourism_capacity", "گردشگری و بوم‌گردی"],
+                  ["livestock_capacity", "دامپروری و لبنیات"],
+                  ["fisheries_capacity", "شیلات و آبزی‌پروری"],
+                  ["agriculture_capacity", "کشاورزی و گلخانه"],
+                ]
+                  .filter(([k]) => !criteria.some((c) => c.key === k))
+                  .map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => {
+                        setCriteria([
+                          ...criteria,
+                          {
+                            id: Date.now(),
+                            key: k,
+                            label: lbl,
+                            weight_pct: 10,
+                            formula_type: "linear",
+                            is_active: true,
+                          } as ScoringCriterion,
+                        ]);
+                      }}
+                      className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      + {lbl}
+                    </button>
+                  ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-4">
+                <input
+                  type="text"
+                  value={newCritLabel}
+                  onChange={(e) => setNewCritLabel(e.target.value)}
+                  placeholder="نام شاخص دلخواه..."
+                  className="sm:col-span-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1.5"
+                />
+                <input
+                  type="text"
+                  value={newCritKey}
+                  onChange={(e) => setNewCritKey(e.target.value)}
+                  placeholder="کلید (مثلاً eco_park)"
+                  dir="ltr"
+                  className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono"
+                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={newCritWeight}
+                    onChange={(e) => setNewCritWeight(e.target.value)}
+                    dir="ltr"
+                    className="w-16 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2 py-1.5 text-center font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newCritLabel.trim()) return;
+                      const key = (newCritKey.trim() || `custom_${Date.now()}`).replace(/\s+/g, "_").toLowerCase();
+                      if (criteria.some((c) => c.key === key)) return;
+                      setCriteria([
+                        ...criteria,
+                        {
+                          id: Date.now(),
+                          key,
+                          label: newCritLabel.trim(),
+                          weight_pct: Number(newCritWeight || 10),
+                          formula_type: "linear",
+                          is_active: true,
+                        } as ScoringCriterion,
+                      ]);
+                      setNewCritLabel("");
+                      setNewCritKey("");
+                    }}
+                    className="flex-1 rounded-xl bg-indigo-600 px-2.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                  >
+                    افزودن
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {canEditCriteria && (
             <button
               type="submit"
-              disabled={savingCriteria}
+              disabled={savingCriteria || Math.abs(totalWeight - 100) > 0.5}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {savingCriteria && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -456,8 +826,9 @@ export default function VillagesPage() {
         onClose={() => setCreateOpen(false)}
         title="ثبت شناسنامه روستای جدید"
         subtitle="تمام امتیازهای ظرفیت در مقیاس ۰ تا ۱۰۰ وارد می‌شوند."
+        maxWidth="max-w-3xl"
       >
-        <form onSubmit={handleCreateVillage} className="space-y-3 text-xs">
+        <form onSubmit={handleStartComparison} className="space-y-3 text-xs">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block font-semibold">۱. استان (تقسیمات کشوری ۱۴۰۴) *</label>
@@ -736,15 +1107,149 @@ export default function VillagesPage() {
             </div>
           </div>
 
+          <div className="grid gap-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3 sm:grid-cols-4">
+            {[
+              ["agriculture_capacity", "کشاورزی (۰-۱۰۰)"],
+              ["livestock_capacity", "دامپروری (۰-۱۰۰)"],
+              ["fisheries_capacity", "شیلات (۰-۱۰۰)"],
+              ["tourism_capacity", "گردشگری (۰-۱۰۰)"],
+              ["food_processing_capacity", "صنایع غذایی (۰-۱۰۰)"],
+              ["infrastructure_score", "زیرساخت (۰-۱۰۰)"],
+              ["market_access", "دسترسی بازار (۰-۱۰۰)"],
+              ["social_readiness", "آمادگی اجتماعی (۰-۱۰۰)"],
+            ].map(([field, lbl]) => (
+              <div key={field}>
+                <label className="mb-1 block text-[11px] font-semibold">{lbl}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={newVillage[field as keyof typeof newVillage]}
+                  onChange={(e) => setNewVillage({ ...newVillage, [field]: e.target.value })}
+                  dir="ltr"
+                  className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono"
+                />
+              </div>
+            ))}
+          </div>
+
           <button
             type="submit"
-            disabled={creating}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            disabled={comparingAi || creating}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-emerald-600 to-teal-600 px-4 py-2.5 font-bold text-white shadow-sm hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50"
           >
-            {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-            ثبت شناسنامه و محاسبه امتیاز
+            {comparingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
+            تحلیل مقایسه‌ای هوش مصنوعی و ثبت امتیاز
           </button>
         </form>
+      </Modal>
+
+      {/* Human vs AI Comparison & Export Flow Modal */}
+      <Modal
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        title={`مقایسه ارزیابی انسانی و تحلیل هوش مصنوعی — روستای ${newVillage.name}`}
+        subtitle="بررسی تطبیقی امتیازهای کمربسته/کارشناس در برابر تحلیل داده‌محور AI پیش از ثبت نهایی"
+        maxWidth="max-w-3xl"
+      >
+        {compareData && (
+          <div className="space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
+                <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  امتیاز ترکیبی انسانی (کمربسته / کارشناس)
+                </div>
+                <div className="mt-1 text-2xl font-black text-emerald-800 dark:text-emerald-200">
+                  {formatFaNumber(compareData.humanComposite, 1)} <span className="text-xs font-normal">از ۱۰۰</span>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-900 dark:bg-indigo-950/30">
+                <div className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  امتیاز پیشنهادی هوش مصنوعی (تحلیل داده)
+                </div>
+                <div className="mt-1 text-2xl font-black text-indigo-800 dark:text-indigo-200">
+                  {formatFaNumber(compareData.aiComposite, 1)} <span className="text-xs font-normal">از ۱۰۰</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5">
+              <div className="mb-2.5 font-extrabold">مقایسه شاخص به شاخص (انسانی در برابر AI)</div>
+              <div className="max-h-60 space-y-2.5 overflow-y-auto pl-1">
+                {compareData.rows.map((r) => (
+                  <div key={r.label} className="space-y-1 rounded-xl bg-[var(--bg-surface)] p-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold">{r.label}</span>
+                      <span className="text-[11px]">
+                        انسانی: <strong className="text-emerald-600">{formatFaNumber(r.human)}</strong> • AI:{" "}
+                        <strong className="text-indigo-600">{formatFaNumber(r.ai)}</strong>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, r.human)}%` }} />
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                        <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, r.ai)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/20">
+              <div className="mb-1 flex items-center gap-1.5 font-extrabold text-indigo-800 dark:text-indigo-200">
+                <Sparkles className="h-4 w-4" />
+                تحلیل و جمع‌بندی هوشمند
+              </div>
+              <p className="text-[11px] leading-6 text-indigo-950 dark:text-indigo-100">{compareData.aiSummary}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-color)] pt-3">
+              <button
+                type="button"
+                onClick={() => void finalizeCreateVillage()}
+                disabled={creating}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                تأیید و ثبت نهایی شناسنامه
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const html = getComparisonHtml();
+                  if (html) downloadRtlWordDoc(`village-${newVillage.code || "eval"}`, html);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2.5 font-bold text-sky-800 hover:bg-sky-100"
+              >
+                <FileText className="h-4 w-4" />
+                خروجی Word فارسی
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const html = getComparisonHtml();
+                  if (html) printRtlPdf(html);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 font-bold text-rose-800 hover:bg-rose-100"
+              >
+                <Printer className="h-4 w-4" />
+                خروجی PDF فارسی
+              </button>
+              <button
+                type="button"
+                disabled={savingDoc}
+                onClick={() => void handleSaveComparisonToDocuments()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2.5 font-bold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {savingDoc ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderPlus className="h-4 w-4" />}
+                ذخیره در مستندات
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </AppShell>
   );

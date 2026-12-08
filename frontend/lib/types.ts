@@ -521,6 +521,7 @@ export interface GeoFeatureProperties {
   executor_name?: string | null;
   supervisor_name?: string | null;
   village_leads?: string[];
+  involved_companies?: string[];
   budget_rial?: number;
   spent_rial?: number;
   is_demo?: boolean;

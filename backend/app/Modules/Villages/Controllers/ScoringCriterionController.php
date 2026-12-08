@@ -45,6 +45,19 @@ class ScoringCriterionController extends Controller
             'recalculate_all' => ['sometimes', 'boolean'],
         ]);
 
+        $activeSum = collect($validated['criteria'])
+            ->filter(fn ($item) => (bool) ($item['is_active'] ?? true))
+            ->sum(fn ($item) => (float) $item['weight_pct']);
+
+        if (abs($activeSum - 100.0) > 0.5) {
+            return ApiResponse::error(
+                'INVALID_WEIGHT_SUM',
+                "مجموع وزن شاخص‌های فعال باید دقیقاً ۱۰۰٪ باشد (مجموع فعلی: {$activeSum}٪).",
+                ['total_weight_pct' => $activeSum],
+                422
+            );
+        }
+
         foreach ($validated['criteria'] as $item) {
             ScoringCriterion::updateOrCreate(
                 ['key' => $item['key']],

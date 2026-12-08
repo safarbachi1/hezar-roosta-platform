@@ -7,6 +7,8 @@ use App\Modules\IAM\Models\SystemSetting;
 use App\Support\AbacScope;
 use App\Support\ApiResponse;
 use App\Support\AuditLogger;
+use App\Support\OpenAiClientService;
+use App\Support\SmsGatewayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -51,7 +53,7 @@ class SystemSettingsController extends Controller
             'enabled' => false,
             'provider' => 'openai',
             'base_url' => 'https://api.openai.com/v1',
-            'model' => 'gpt-4.1-mini',
+            'model' => 'gpt-5-mini',
             'temperature' => 0.2,
             'anonymize_pii' => true,
         ];
@@ -63,6 +65,8 @@ class SystemSettingsController extends Controller
                 'api_key_masked' => $kavenegar?->encrypted_secret ? '••••••••••••' : '',
             ]),
             'melipayamak' => array_merge($meliVal, [
+                'sender_line' => $meliVal['sender_line'] ?? ($meliVal['from_number'] ?? '50004001'),
+                'otp_body_id' => $meliVal['otp_body_id'] ?? ($meliVal['body_id'] ?? '100101'),
                 'has_api_key' => ! empty($melipayamak?->encrypted_secret),
                 'api_key_masked' => $melipayamak?->encrypted_secret ? '••••••••••••' : '',
             ]),
@@ -71,13 +75,14 @@ class SystemSettingsController extends Controller
                 'api_key_masked' => $openai?->encrypted_secret ? 'sk-••••••••••••' : '',
             ]),
             'available_ai_models' => [
-                ['id' => 'gpt-4.1', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 (تحلیل پیشرفته)'],
-                ['id' => 'gpt-4.1-mini', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 Mini (سریع و اقتصادی)'],
-                ['id' => 'gpt-4o', 'provider' => 'OpenAI', 'label' => 'GPT-4o (چندوجهی)'],
-                ['id' => 'o3-mini', 'provider' => 'OpenAI', 'label' => 'o3-mini (استدلال تحلیلی)'],
-                ['id' => 'gemini-2.5-flash', 'provider' => 'Google', 'label' => 'Gemini 2.5 Flash'],
-                ['id' => 'claude-3-7-sonnet', 'provider' => 'Anthropic', 'label' => 'Claude 3.7 Sonnet'],
-                ['id' => 'local-secure-rag', 'provider' => 'Local', 'label' => 'موتور بومی Secure RAG (آفلاین/داخلی)'],
+                ['id' => 'gpt-5.2', 'provider' => 'OpenAI', 'label' => 'GPT-5.2 (پرچمدار جدید OpenAI)'],
+                ['id' => 'gpt-5', 'provider' => 'OpenAI', 'label' => 'GPT-5 (تحلیل و استدلال عمیق)'],
+                ['id' => 'gpt-5-mini', 'provider' => 'OpenAI', 'label' => 'GPT-5 Mini (پیشنهادی برای RAG و سرعت بالا)'],
+                ['id' => 'gpt-5-nano', 'provider' => 'OpenAI', 'label' => 'GPT-5 Nano (فوق‌سریع و اقتصادی)'],
+                ['id' => 'o4-mini', 'provider' => 'OpenAI', 'label' => 'o4-mini (مدل استدلال و محاسبات)'],
+                ['id' => 'gpt-4.1', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 (نسل قبلی)'],
+                ['id' => 'gpt-4.1-mini', 'provider' => 'OpenAI', 'label' => 'GPT-4.1 Mini (نسل قبلی)'],
+                ['id' => 'local-secure-rag', 'provider' => 'Local', 'label' => 'موتور بومی Secure RAG (داخلی بدون خروج داده)'],
             ],
         ]);
     }
@@ -100,7 +105,10 @@ class SystemSettingsController extends Controller
             'melipayamak' => ['sometimes', 'array'],
             'melipayamak.enabled' => ['boolean'],
             'melipayamak.username' => ['nullable', 'string', 'max:120'],
+            'melipayamak.password' => ['nullable', 'string', 'max:255'],
             'melipayamak.api_key' => ['nullable', 'string', 'max:255'],
+            'melipayamak.sender_line' => ['nullable', 'string', 'max:64'],
+            'melipayamak.otp_body_id' => ['nullable', 'string', 'max:64'],
             'melipayamak.from_number' => ['nullable', 'string', 'max:64'],
             'melipayamak.body_id' => ['nullable', 'string', 'max:64'],
             'melipayamak.pattern_mode' => ['boolean'],
@@ -202,23 +210,22 @@ class SystemSettingsController extends Controller
         $enabled = (bool) ($setting?->value_json['enabled'] ?? false);
         $hasKey = ! empty($setting?->encrypted_secret);
 
+        $smsResult = app(SmsGatewayService::class)->sendSms(
+            $validated['test_phone'],
+            'آزمون اتصال سامانه جامع طرح هزار روستا',
+            $provider
+        );
+
         AuditLogger::log("settings.{$provider}_tested", $request->user()->id, 'system_setting', $setting?->id, [
-            'mode' => ($enabled && $hasKey) ? 'configured' : 'sandbox_simulator',
+            'mode' => $smsResult['mode'],
+            'sent' => $smsResult['sent'],
         ], $request, 200);
 
-        $providerLabel = $provider === 'melipayamak' ? 'ملی‌پیامک' : 'کاوه‌نگار';
-        if (! $enabled || ! $hasKey) {
-            return ApiResponse::success([
-                'mode' => 'sandbox_simulator',
-                'status' => 'ok',
-                'message' => "درگاه {$providerLabel} در حالت شبیه‌ساز محلی قرار دارد؛ پیامک آزمایشی واقعی ارسال نشد (مطابق محدودیت محیط آزمایش).",
-            ]);
-        }
-
         return ApiResponse::success([
-            'mode' => 'configured_ready',
-            'status' => 'ok',
-            'message' => "پیکربندی کلید رمزنگاری‌شده {$providerLabel} معتبر و آماده ارسال از طریق وب‌سرویس REST/Pattern است.",
+            'mode' => $smsResult['mode'],
+            'status' => $smsResult['sent'] || $smsResult['mode'] === 'sandbox_simulator' ? 'ok' : 'error',
+            'message' => $smsResult['message'],
+            'gateway_response' => $smsResult['gateway_response'] ?? null,
         ]);
     }
 
@@ -241,21 +248,26 @@ class SystemSettingsController extends Controller
         $setting = SystemSetting::where('key', 'integration.openai')->first();
         $enabled = (bool) ($setting?->value_json['enabled'] ?? false);
         $hasKey = ! empty($setting?->encrypted_secret);
+        $openAiStatus = app(OpenAiClientService::class)->testConnection();
 
         AuditLogger::log('settings.openai_tested', $request->user()->id, 'system_setting', $setting?->id, [
             'local_ai_reachable' => $localAiReachable,
             'external_enabled' => $enabled,
+            'external_connected' => $openAiStatus['connected'],
         ], $request, 200);
 
         return ApiResponse::success([
             'local_ai_service_reachable' => $localAiReachable,
             'external_openai_enabled' => $enabled,
+            'external_openai_connected' => $openAiStatus['connected'],
             'has_api_key' => $hasKey,
             'anonymize_pii_enforced' => true,
-            'model' => $setting?->value_json['model'] ?? 'gpt-4.1-mini',
-            'message' => $localAiReachable
-                ? 'سرویس بومی Secure RAG متصل است و لایه ناشناس‌سازی PII پیش از ارسال به OpenAI فعال است.'
-                : 'پیکربندی مدل هوش مصنوعی ذخیره شد؛ سرویس تحلیل بومی در دسترس نبود (حالت Fallback فعال است).',
+            'model' => $setting?->value_json['model'] ?? 'gpt-5-mini',
+            'message' => $openAiStatus['connected']
+                ? $openAiStatus['message']
+                : ($localAiReachable
+                    ? ($enabled ? $openAiStatus['message'] : 'سرویس بومی Secure RAG متصل است و لایه ناشناس‌سازی PII پیش از ارسال به OpenAI فعال است.')
+                    : 'سرویس تحلیل بومی در دسترس نبود (حالت Fallback فعال است).'),
         ]);
     }
 }

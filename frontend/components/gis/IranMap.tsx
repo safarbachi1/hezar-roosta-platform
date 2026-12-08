@@ -286,6 +286,11 @@ export default function IranMap({
             `<div>وضعیت آب: <strong>${WATER_STATUS_LABELS[props.water_status] || props.water_status}</strong></div>`
           );
         }
+        if (Array.isArray(props.involved_companies) && props.involved_companies.length > 0) {
+          rows.push(
+            `<div>شرکت‌های دخیل و فعال: <strong>${props.involved_companies.join("، ")}</strong></div>`
+          );
+        }
       } else {
         if (props.status) {
           rows.push(

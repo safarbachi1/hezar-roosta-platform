@@ -91,14 +91,24 @@ export function AppShell({
           } else {
             setOpenGroups((prev) => ({ ...prev, iam: true }));
           }
-        } else if (pathname.startsWith("/reports") || pathname.startsWith("/support")) {
+        } else if (pathname.startsWith("/reports") || pathname.startsWith("/support") || pathname.startsWith("/documents")) {
           setOpenGroups((prev) => ({ ...prev, reports: true }));
         } else if (pathname.startsWith("/integrations")) {
           setOpenGroups((prev) => ({ ...prev, settings: true }));
         }
       }
     }, 0);
-    return () => window.clearTimeout(timer);
+    const handleTabChange = (ev: Event) => {
+      const customEv = ev as CustomEvent<string>;
+      if (customEv.detail) {
+        setActiveQueryTab(customEv.detail);
+      }
+    };
+    window.addEventListener("hr-tab-change", handleTabChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hr-tab-change", handleTabChange);
+    };
   }, [pathname]);
 
   useEffect(() => {
@@ -222,6 +232,12 @@ export function AppShell({
           {
             href: "/reports",
             label: "گزارش‌ها و خروجی Excel",
+            icon: FileSpreadsheet,
+            visible: true,
+          },
+          {
+            href: "/documents",
+            label: "مستندات و آرشیو",
             icon: FileSpreadsheet,
             visible: true,
           },

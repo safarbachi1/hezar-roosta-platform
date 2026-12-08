@@ -12,6 +12,7 @@ use App\Modules\Projects\Controllers\MilestoneController;
 use App\Modules\Projects\Controllers\ProjectController;
 use App\Modules\Projects\Controllers\ReportController;
 use App\Modules\PublicPortal\Controllers\PublicPortalController;
+use App\Modules\Reporting\Controllers\DocumentController;
 use App\Modules\Reporting\Controllers\ReportingController;
 use App\Modules\Support\Controllers\InternalMessageController;
 use App\Modules\Support\Controllers\NotificationController;
@@ -158,9 +159,12 @@ Route::prefix('v1')->group(function () {
             Route::post('/conflicts/{id}/resolve', [SyncController::class, 'resolveConflict'])->whereNumber('id');
         });
 
-        // Reports & Exports
+        // Reports & Exports & Documents
         Route::get('/reports/dashboard', [ReportingController::class, 'dashboard']);
         Route::get('/reports/export', [ReportingController::class, 'export']);
+        Route::get('/documents', [DocumentController::class, 'index']);
+        Route::post('/documents', [DocumentController::class, 'store']);
+        Route::delete('/documents/{id}', [DocumentController::class, 'destroy'])->whereNumber('id');
 
         // AI Assistant Gateway
         Route::prefix('ai')->middleware('throttle:ai-gateway')->group(function () {

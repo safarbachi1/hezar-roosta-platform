@@ -538,13 +538,14 @@ export default function IntegrationsPage() {
                     {(config.available_ai_models && config.available_ai_models.length > 0
                       ? config.available_ai_models
                       : [
-                          { id: "gpt-4.1", label: "GPT-4.1 (OpenAI)" },
-                          { id: "gpt-4.1-mini", label: "GPT-4.1 Mini (OpenAI)" },
-                          { id: "gpt-4o", label: "GPT-4o (OpenAI)" },
-                          { id: "o3-mini", label: "o3-mini (Reasoning)" },
-                          { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
-                          { id: "claude-3-7-sonnet", label: "Claude 3.7 Sonnet" },
-                          { id: "local-secure-rag", label: "موتور تحلیل بومی (Local RAG)" },
+                          { id: "gpt-5.2", label: "GPT-5.2 (پرچمدار جدید OpenAI)" },
+                          { id: "gpt-5", label: "GPT-5 (تحلیل و استدلال عمیق)" },
+                          { id: "gpt-5-mini", label: "GPT-5 Mini (پیشنهادی برای RAG)" },
+                          { id: "gpt-5-nano", label: "GPT-5 Nano (فوق‌سریع)" },
+                          { id: "o4-mini", label: "o4-mini (استدلال تحلیلی)" },
+                          { id: "gpt-4.1", label: "GPT-4.1 (نسل قبلی)" },
+                          { id: "gpt-4.1-mini", label: "GPT-4.1 Mini (نسل قبلی)" },
+                          { id: "local-secure-rag", label: "موتور بومی Secure RAG" },
                         ]
                     ).map((m) => (
                       <option key={m.id} value={m.id}>

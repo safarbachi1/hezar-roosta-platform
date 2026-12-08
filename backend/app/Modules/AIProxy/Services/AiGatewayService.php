@@ -5,6 +5,7 @@ namespace App\Modules\AIProxy\Services;
 use App\Modules\Projects\Models\Project;
 use App\Modules\Projects\Models\ProjectReport;
 use App\Support\AbacScope;
+use App\Support\OpenAiClientService;
 use App\Support\SpatialHelper;
 use Illuminate\Support\Facades\Http;
 
@@ -164,6 +165,18 @@ class AiGatewayService
 
         $remote = $this->postToAiService('/rag/query', $payload);
         if ($remote !== null) {
+            $openAi = app(OpenAiClientService::class);
+            if ($openAi->isLiveConfigured()) {
+                $contextJson = json_encode($remote['sources'] ?? [], JSON_UNESCAPED_UNICODE);
+                $sys = 'تو دستیار هوشمند رسمی طرح هزار روستا هستی. فقط بر اساس زمینه‌های مجاز و بدون افشای هیچ داده محرمانه یا هویتی، به فارسی روان و دقیق پاسخ بده.';
+                $usr = "پرسش: {$cleanQuery}\n\nاسناد مجاز بازیابی‌شده:\n{$contextJson}\n\nپیش‌نویس تحلیل داخلی:\n" . ($remote['answer'] ?? '');
+                $liveAnswer = $openAi->chat($sys, $usr, false, 600);
+                if ($liveAnswer) {
+                    $remote['answer'] = $liveAnswer;
+                    $remote['reasons'][] = 'پاسخ با مدل انتخاب‌شده OpenAI پس از ناشناس‌سازی PII تولید شد.';
+                }
+            }
+
             return $remote;
         }
 

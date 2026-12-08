@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   Building2,
@@ -63,9 +64,16 @@ const AVAILABLE_PERMISSIONS: Array<{ name: string; module: string; label: string
   { name: "support.manage", module: "پشتیبانی و ارتباطات", label: "مدیریت تیکت‌ها، SLA و اطلاعیه‌ها" },
 ];
 
-export default function AdminPage() {
+function AdminPageContent() {
   const { user, hasRole } = useAuth();
-  const [tab, setTab] = useState<AdminTab>("orgs");
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const resolvedTab: AdminTab =
+    urlTab && ["orgs", "users", "roles", "security", "sync"].includes(urlTab)
+      ? (urlTab as AdminTab)
+      : "orgs";
+  const [tab, setTab] = useState<AdminTab>(resolvedTab);
   const [orgs, setOrgs] = useState<Organization[]>([]);
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [villages, setVillages] = useState<Village[]>([]);
@@ -126,17 +134,13 @@ export default function AdminPage() {
   });
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const syncTabFromUrl = () => {
-      const q = new URLSearchParams(window.location.search).get("tab");
-      if (q && ["orgs", "users", "roles", "security", "sync"].includes(q)) {
-        setTab(q as AdminTab);
+    const timer = window.setTimeout(() => {
+      if (urlTab && ["orgs", "users", "roles", "security", "sync"].includes(urlTab)) {
+        setTab(urlTab as AdminTab);
       }
-    };
-    syncTabFromUrl();
-    window.addEventListener("popstate", syncTabFromUrl);
-    return () => window.removeEventListener("popstate", syncTabFromUrl);
-  }, []);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [urlTab]);
 
   const canManageUsers = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
   const canViewRoles = hasRole(["holding_admin", "holding_exec", "company_ceo"]);
@@ -451,7 +455,14 @@ export default function AdminPage() {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id as AdminTab)}
+                onClick={() => {
+                  const next = t.id as AdminTab;
+                  setTab(next);
+                  router.replace(`/admin?tab=${next}`, { scroll: false });
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(new CustomEvent("hr-tab-change", { detail: next }));
+                  }
+                }}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-bold transition ${
                   active
                     ? "bg-gradient-to-l from-emerald-600 to-teal-600 text-white shadow-sm"
@@ -1472,5 +1483,13 @@ export default function AdminPage() {
         </form>
       </Modal>
     </AppShell>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-xs">در حال بارگذاری...</div>}>
+      <AdminPageContent />
+    </Suspense>
   );
 }

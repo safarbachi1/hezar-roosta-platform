@@ -59,10 +59,15 @@ class VillageScoringService
                 (float) $village->fisheries_capacity,
                 (float) $village->tourism_capacity
             ),
+            'agriculture_capacity' => (float) $village->agriculture_capacity,
+            'livestock_capacity' => (float) $village->livestock_capacity,
+            'fisheries_capacity' => (float) $village->fisheries_capacity,
+            'tourism_capacity' => (float) $village->tourism_capacity,
+            'food_processing' => (float) ($village->environmental_limits['food_processing_capacity'] ?? 60),
             'infrastructure' => (float) $village->infrastructure_score,
             'market_access' => (float) $village->market_access,
             'social_readiness' => (float) $village->social_readiness,
-            default => (float) ($params['default_score'] ?? 50),
+            default => (float) ($village->environmental_limits['custom_scores'][$criterion->key] ?? $params['default_score'] ?? 55),
         };
     }
 
