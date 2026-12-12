@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { fetchVillagesForDistrict } from "@/lib/geo";
 import { formatFaNumber } from "@/lib/persian";
 import { GeoDivision, RegistrationFieldConfig } from "@/lib/types";
 import { AlertBox } from "@/components/ui/Badge";
@@ -677,10 +678,8 @@ export function PublicAuthForm({
                     const val = e.target.value;
                     if (val.startsWith("dist:")) {
                       const did = val.replace("dist:", "");
-                      const res = await apiFetch<GeoDivision[]>(`/geo/${did}/children?types=4,5,6&per_page=200`, {
-                        token: null,
-                      }).catch(() => ({ data: [] as GeoDivision[] }));
-                      setVillages(res.data || []);
+                      const list = await fetchVillagesForDistrict(did, null);
+                      setVillages(list);
                     } else {
                       setSelVillageName(val);
                     }

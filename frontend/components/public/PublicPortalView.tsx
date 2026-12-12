@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { fetchVillagesForDistrict } from "@/lib/geo";
 import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_STATUS_LABELS,
@@ -521,14 +522,8 @@ export function PublicPortalView() {
     setSelectedGeoVillageId("");
     setOfficialVillages([]);
     if (!districtId) return;
-    try {
-      const res = await apiFetch<GeoDivision[]>(`/geo/${districtId}/children?types=4,5,6&per_page=200`, {
-        token: null,
-      });
-      setOfficialVillages(res.data || []);
-    } catch {
-      setOfficialVillages([]);
-    }
+    const list = await fetchVillagesForDistrict(districtId, null);
+    setOfficialVillages(list);
   }
 
   function handleSelectGeoVillage(villageKey: string) {

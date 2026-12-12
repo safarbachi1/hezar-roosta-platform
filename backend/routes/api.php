@@ -149,6 +149,7 @@ Route::prefix('v1')->group(function () {
         Route::patch('/tickets/{id}/status', [TicketController::class, 'updateStatus'])->whereNumber('id');
 
         Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
         Route::post('/notifications/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
         Route::post('/notifications/broadcast', [NotificationController::class, 'broadcast']);
 

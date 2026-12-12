@@ -121,11 +121,17 @@ export function AppShell({
 
   useEffect(() => {
     if (!user) return;
-    apiFetch<unknown[]>("/notifications?per_page=1")
-      .then((res) => {
-        setUnreadCount(Number(res.meta?.unread_count || 0));
-      })
-      .catch(() => {});
+    const fetchUnread = () => {
+      apiFetch<unknown[]>("/notifications?per_page=1")
+        .then((res) => {
+          setUnreadCount(Number(res.meta?.unread_count || 0));
+        })
+        .catch(() => {});
+    };
+    fetchUnread();
+    const handler = () => fetchUnread();
+    window.addEventListener("hr-notifications-updated", handler);
+    return () => window.removeEventListener("hr-notifications-updated", handler);
   }, [user, pathname]);
 
   const navGroups: NavGroup[] = useMemo(() => {

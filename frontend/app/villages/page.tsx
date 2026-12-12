@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { fetchVillagesForDistrict } from "@/lib/geo";
 import {
   buildVillageComparisonHtml,
   ComparisonRow,
@@ -929,12 +930,8 @@ export default function VillagesPage() {
                   setDivVillageId("");
                   setOfficialVillages([]);
                   if (did) {
-                    try {
-                      const res = await apiFetch<GeoDivision[]>(`/geo/${did}/children?types=4,5,6&per_page=200`);
-                      setOfficialVillages(res.data || []);
-                    } catch {
-                      setOfficialVillages([]);
-                    }
+                    const list = await fetchVillagesForDistrict(did);
+                    setOfficialVillages(list);
                   }
                 }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"

@@ -39,7 +39,23 @@ class NotificationController extends Controller
             'read_at' => now(),
         ]);
 
-        return ApiResponse::success($item->fresh());
+        return ApiResponse::success($item->fresh(), [
+            'unread_count' => NotificationItem::where('user_id', $request->user()->id)->where('status', 'unread')->count(),
+        ]);
+    }
+
+    public function markAllRead(Request $request): JsonResponse
+    {
+        NotificationItem::where('user_id', $request->user()->id)
+            ->where('status', 'unread')
+            ->update([
+                'status' => 'read',
+                'read_at' => now(),
+            ]);
+
+        return ApiResponse::success(['ok' => true], [
+            'unread_count' => 0,
+        ]);
     }
 
     public function broadcast(Request $request): JsonResponse

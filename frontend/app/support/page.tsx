@@ -140,6 +140,9 @@ export default function SupportPage() {
     try {
       const res = await apiFetch<Ticket>(`/tickets/${id}`);
       setSelectedTicket(res.data);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("hr-notifications-updated"));
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در دریافت تیکت.");
     }
@@ -220,6 +223,21 @@ export default function SupportPage() {
     try {
       await apiFetch(`/notifications/${id}/read`, { method: "POST" });
       await loadSupportData();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("hr-notifications-updated"));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleMarkAllNotificationsRead() {
+    try {
+      await apiFetch("/notifications/read-all", { method: "POST" });
+      await loadSupportData();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("hr-notifications-updated"));
+      }
     } catch {
       // ignore
     }
@@ -558,7 +576,20 @@ export default function SupportPage() {
       {tab === "notifications" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className={canBroadcast ? "lg:col-span-7" : "lg:col-span-12"}>
-            <Card title="صندوق اعلان‌های شخصی و هشدارهای سیستم">
+            <Card
+              title="صندوق اعلان‌های شخصی و هشدارهای سیستم"
+              action={
+                notifications.some((n) => n.status === "unread") ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleMarkAllNotificationsRead()}
+                    className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                  >
+                    علامت‌گذاری همه به‌عنوان خوانده‌شده
+                  </button>
+                ) : undefined
+              }
+            >
               {notifications.length === 0 ? (
                 <p className="py-8 text-center text-xs text-[var(--text-secondary)]">اعلانی موجود نیست.</p>
               ) : (

@@ -100,6 +100,16 @@ class TicketController extends Controller
             return ApiResponse::error('FORBIDDEN_SCOPE', 'دسترسی به این تیکت خارج از محدوده شماست.', [], 403);
         }
 
+        // Automatically mark unread ticket notifications for this user as read when opening the ticket
+        \App\Modules\Support\Models\NotificationItem::where('user_id', $request->user()->id)
+            ->where('status', 'unread')
+            ->where('entity_type', 'ticket')
+            ->where('entity_id', $ticket->id)
+            ->update([
+                'status' => 'read',
+                'read_at' => now(),
+            ]);
+
         return ApiResponse::success($ticket);
     }
 

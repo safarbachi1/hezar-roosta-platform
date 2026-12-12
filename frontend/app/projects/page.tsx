@@ -5,8 +5,9 @@ import Link from "next/link";
 import { ArrowLeft, Loader2, Plus, Search } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { fetchVillagesForDistrict } from "@/lib/geo";
 import { PROJECT_STATUS_LABELS, SECTOR_LABELS, formatFaNumber, formatRial } from "@/lib/persian";
-import { GeoDivision, Organization, Project, Province, Village } from "@/lib/types";
+import { GeoDivision, Organization, Project, Province, PublicVillage, Village } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox, ClassificationBadge, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -22,6 +23,8 @@ export default function ProjectsPage() {
   const [officialProvinces, setOfficialProvinces] = useState<GeoDivision[]>([]);
   const [officialCounties, setOfficialCounties] = useState<GeoDivision[]>([]);
   const [officialDistricts, setOfficialDistricts] = useState<GeoDivision[]>([]);
+  const [officialVillages, setOfficialVillages] = useState<GeoDivision[]>([]);
+  const [loadingOfficialVillages, setLoadingOfficialVillages] = useState(false);
   const [createProvId, setCreateProvId] = useState("");
   const [createCountyId, setCreateCountyId] = useState("");
   const [createDistrictId, setCreateDistrictId] = useState("");
@@ -104,11 +107,66 @@ export default function ProjectsPage() {
     setCreating(true);
     setCreateError(null);
     try {
+      let targetVillageId = Number(form.village_id);
+      if (form.village_id.startsWith("div:")) {
+        const divId = form.village_id.replace("div:", "");
+        const offVil = officialVillages.find((v) => String(v.id) === divId);
+        const offProv = officialProvinces.find((p) => String(p.id) === createProvId);
+        const offCounty = officialCounties.find((c) => String(c.id) === createCountyId);
+        const offDist = officialDistricts.find((d) => String(d.id) === createDistrictId);
+        const existingMatch = offVil
+          ? villages.find((v) => v.name === offVil.name && (!offProv || v.province?.name === offProv.name))
+          : undefined;
+
+        if (existingMatch) {
+          targetVillageId = existingMatch.id;
+        } else if (offVil) {
+          const matchedProv = provinces.find((p) => offProv && p.name === offProv.name) || provinces[0];
+          const matchedCounty = matchedProv?.counties?.find((c) => offCounty && c.name === offCounty.name);
+          const aiProf = await apiFetch<{ village: PublicVillage }>("/public/villages/ai-profile", {
+            method: "POST",
+            body: {
+              village_name: offVil.name,
+              province_name: offProv?.name,
+              county_name: offCounty?.name,
+              district_name: offDist?.name,
+            },
+          }).catch(() => ({ data: { village: {} as PublicVillage } }));
+          const vMeta = aiProf.data?.village || ({} as PublicVillage);
+          const createdVil = await apiFetch<Village>("/villages", {
+            method: "POST",
+            body: {
+              province_id: matchedProv?.id || 1,
+              county_id: matchedCounty?.id || null,
+              name: offVil.name,
+              code: `VIL-${(offVil.code || String(offVil.id)).slice(-6)}`,
+              lat: Number(vMeta.lat || matchedProv?.center_lat || 32.4279),
+              lng: Number(vMeta.lng || matchedProv?.center_lng || 53.688),
+              population: Number(vMeta.population || 1200),
+              active_workforce: Number(vMeta.active_workforce || 550),
+              water_status: vMeta.water_status || "moderate",
+              water_score: Number(vMeta.water_score || 65),
+              infrastructure_score: Number(vMeta.infrastructure_score || 65),
+              agriculture_capacity: Number(vMeta.agriculture_capacity || 70),
+              livestock_capacity: Number(vMeta.livestock_capacity || 60),
+              fisheries_capacity: Number(vMeta.fisheries_capacity || 25),
+              tourism_capacity: Number(vMeta.tourism_capacity || 55),
+              market_access: Number(vMeta.market_access || 65),
+              social_readiness: Number(vMeta.social_readiness || 72),
+              primary_sector: form.sector || vMeta.primary_sector || "agriculture",
+              selection_status: "candidate",
+              classification: "public",
+            },
+          });
+          targetVillageId = createdVil.data.id;
+        }
+      }
+
       await apiFetch<Project>("/projects", {
         method: "POST",
         body: {
           company_id: Number(form.company_id),
-          village_id: Number(form.village_id),
+          village_id: targetVillageId,
           sector: form.sector,
           title: form.title,
           objectives: form.objectives,
@@ -413,7 +471,21 @@ export default function ProjectsPage() {
               <select
                 value={createDistrictId}
                 disabled={!createCountyId}
-                onChange={(e) => setCreateDistrictId(e.target.value)}
+                onChange={async (e) => {
+                  const did = e.target.value;
+                  setCreateDistrictId(did);
+                  setOfficialVillages([]);
+                  setForm({ ...form, village_id: "" });
+                  if (did) {
+                    setLoadingOfficialVillages(true);
+                    try {
+                      const list = await fetchVillagesForDistrict(did);
+                      setOfficialVillages(list);
+                    } finally {
+                      setLoadingOfficialVillages(false);
+                    }
+                  }
+                }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2 disabled:opacity-50"
               >
                 <option value="">همه بخش‌ها</option>
@@ -425,14 +497,22 @@ export default function ProjectsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-semibold">روستای هدف *</label>
+              <label className="mb-1 block font-semibold">
+                روستای هدف * {loadingOfficialVillages ? "(در حال بارگذاری...)" : ""}
+              </label>
               <select
                 required
                 value={form.village_id}
                 onChange={(e) => setForm({ ...form, village_id: e.target.value })}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               >
-                <option value="">انتخاب روستا...</option>
+                <option value="">
+                  {loadingOfficialVillages
+                    ? "در حال دریافت لیست روستاها..."
+                    : officialVillages.length > 0
+                      ? `انتخاب روستا (${formatFaNumber(officialVillages.length)} مورد)...`
+                      : "انتخاب روستا..."}
+                </option>
                 {villages
                   .filter((v) => {
                     const selectedOffProv = officialProvinces.find((p) => String(p.id) === createProvId);
@@ -444,9 +524,14 @@ export default function ProjectsPage() {
                   })
                   .map((v) => (
                     <option key={v.id} value={v.id}>
-                      {v.name} ({v.province?.name})
+                      {v.name} ({v.province?.name}) — ثبت‌شده
                     </option>
                   ))}
+                {officialVillages.map((ov) => (
+                  <option key={`div-${ov.id}`} value={`div:${ov.id}`}>
+                    {ov.name} {ov.division_type === 5 ? "(شهر)" : "(روستا)"}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
