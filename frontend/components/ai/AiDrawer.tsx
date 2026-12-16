@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { AlertTriangle, BookOpen, Bot, Loader2, ScanSearch, Send, ShieldAlert, Sparkles, X } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatFaNumber } from "@/lib/persian";
+import { PROJECT_STATUS_LABELS, formatFaNumber } from "@/lib/persian";
 import { AiQueryResult, AnomalyScanResult } from "@/lib/types";
 import { AlertBox } from "@/components/ui/Badge";
 
@@ -142,6 +142,7 @@ export function AiDrawer({
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {[
+                    "وضعیت کلی طرح‌ها، درصد پیشرفت کل و پروژه‌های عقب‌مانده چیست؟",
                     "وضعیت پروژه‌های فعال در محدوده من چیست؟",
                     "چه ریسک‌هایی در روستاهای کم‌آب وجود دارد؟",
                   ].map((preset) => (
@@ -186,6 +187,68 @@ export function AiDrawer({
                   <p className="whitespace-pre-line text-sm leading-7 text-[var(--text-primary)]">
                     {ragResult.answer}
                   </p>
+
+                  {ragResult.analytics && (
+                    <div className="space-y-3 rounded-xl border border-indigo-200 bg-[var(--bg-surface)] p-3 text-xs dark:border-indigo-900">
+                      <div className="grid grid-cols-3 gap-2 text-center">
+                        <div className="rounded-lg bg-[var(--bg-canvas)] p-2">
+                          <div className="text-[10px] text-[var(--text-secondary)]">کل طرح‌ها</div>
+                          <div className="mt-0.5 text-sm font-black">{formatFaNumber(ragResult.analytics.total_projects)}</div>
+                        </div>
+                        <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/40">
+                          <div className="text-[10px] text-emerald-700 dark:text-emerald-300">میانگین پیشرفت</div>
+                          <div className="mt-0.5 text-sm font-black text-emerald-700 dark:text-emerald-300">
+                            {formatFaNumber(ragResult.analytics.avg_progress_pct, 1)}٪
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-rose-50 p-2 dark:bg-rose-950/40">
+                          <div className="text-[10px] text-rose-700 dark:text-rose-300">نیازمند پیگیری</div>
+                          <div className="mt-0.5 text-sm font-black text-rose-700 dark:text-rose-300">
+                            {formatFaNumber(ragResult.analytics.delayed_count)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-[11px] font-semibold">
+                          <span>نوار پیشرفت کلی سامانه (در محدوده مجاز)</span>
+                          <span>{formatFaNumber(ragResult.analytics.avg_progress_pct, 1)}٪</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-600"
+                            style={{ width: `${Math.min(100, ragResult.analytics.avg_progress_pct)}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {ragResult.analytics.delayed_projects && ragResult.analytics.delayed_projects.length > 0 && (
+                        <div className="space-y-1.5 border-t border-[var(--border-color)] pt-2">
+                          <div className="font-bold text-rose-700 dark:text-rose-300">
+                            پروژه‌های عقب‌مانده / نیازمند اصلاحیه:
+                          </div>
+                          {ragResult.analytics.delayed_projects.map((dp) => (
+                            <div key={dp.id} className="space-y-1 rounded-lg bg-[var(--bg-canvas)] p-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="truncate font-bold">
+                                  {dp.code} — {dp.title}
+                                </span>
+                                <span className="shrink-0 font-mono text-rose-600">
+                                  {formatFaNumber(dp.progress_pct, 1)}٪ • {PROJECT_STATUS_LABELS[dp.status] || dp.status}
+                                </span>
+                              </div>
+                              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                <div
+                                  className="h-full rounded-full bg-amber-500"
+                                  style={{ width: `${Math.min(100, dp.progress_pct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {ragResult.reasons && ragResult.reasons.length > 0 && (
                     <div className="space-y-1 border-t border-[var(--border-color)] pt-2.5">

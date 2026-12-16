@@ -37,7 +37,7 @@ import {
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { fetchVillagesForDistrict } from "@/lib/geo";
+import { fetchVillagesForDistrict, getProvinceCoords } from "@/lib/geo";
 import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_STATUS_LABELS,
@@ -65,6 +65,7 @@ import {
 } from "@/lib/types";
 import type { MapStyleMode } from "@/components/gis/IranMap";
 import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
+import { CinematicIntro } from "@/components/public/CinematicIntro";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
 import { ProjectCoverArt, ProjectMediaGallery } from "@/components/public/ProjectMediaGallery";
 import { AlertBox, DemoBanner, SectorBadge, StatusBadge } from "@/components/ui/Badge";
@@ -123,11 +124,17 @@ export function PublicPortalView() {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [scrollPct, setScrollPct] = useState(0);
 
-  // Accessibility widget state
+  // Accessibility ("تنظیمات خوانایی") widget state
   const [a11yOpen, setA11yOpen] = useState(false);
-  const [fontScale, setFontScale] = useState<100 | 115 | 130>(100);
-  const [highContrast, setHighContrast] = useState(false);
+  const [fontScale, setFontScale] = useState<90 | 100 | 112 | 125 | 138>(100);
+  const [fontBold, setFontBold] = useState(false);
+  const [a11yBg, setA11yBg] = useState<"default" | "white" | "cream" | "ice" | "dark">("default");
+  const [a11yText, setA11yText] = useState<"default" | "dark" | "navy" | "emerald" | "white">("default");
+  const [wideLineHeight, setWideLineHeight] = useState(false);
   const [highlightLinks, setHighlightLinks] = useState(false);
+
+  // Cinematic Intro state
+  const [showIntro, setShowIntro] = useState(false);
 
   // Citizen My Tickets state
   const [myTickets, setMyTickets] = useState<Ticket[]>([]);
@@ -212,13 +219,16 @@ export function PublicPortalView() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [ovRes, mapRes, vilRes, prjRes, geoRes, offProvRes] = await Promise.all([
+      const [ovRes, mapRes, vilRes, prjRes, geoRes, offProvRes, portalCfgRes] = await Promise.all([
         apiFetch<PublicOverview>("/public/overview", { token: null }),
         apiFetch<GeoFeatureCollection>("/public/map", { token: null }),
         apiFetch<PublicVillage[]>("/public/villages?per_page=50", { token: null }),
         apiFetch<PublicProject[]>("/public/projects?per_page=50", { token: null }),
         apiFetch<GeoHierarchyResponse>("/public/geo-hierarchy", { token: null }),
         apiFetch<GeoDivision[]>("/geo/provinces", { token: null }).catch(() => ({ data: [] as GeoDivision[] })),
+        apiFetch<{ intro_enabled: boolean }>("/public/portal-config", { token: null }).catch(() => ({
+          data: { intro_enabled: true },
+        })),
       ]);
       setOverview(ovRes.data);
       setMapCollection(mapRes.data);
@@ -226,6 +236,13 @@ export function PublicPortalView() {
       setProjects(prjRes.data || []);
       setGeoProvinces(geoRes.data?.provinces || []);
       setOfficialProvinces(offProvRes.data || []);
+      if (
+        portalCfgRes.data?.intro_enabled &&
+        typeof window !== "undefined" &&
+        !window.sessionStorage.getItem("hr_intro_played")
+      ) {
+        setShowIntro(true);
+      }
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "خطا در دریافت اطلاعات عمومی سامانه.");
     } finally {
@@ -470,7 +487,10 @@ export function PublicPortalView() {
       geoProvinces.find((p) => String(p.id) === provId) ||
       (offProv ? geoProvinces.find((p) => p.name === offProv.name) : undefined);
 
-    if (prov?.center_lat && prov?.center_lng) {
+    const exactCoords = getProvinceCoords(offProv?.name || prov?.name);
+    if (exactCoords) {
+      setFlyToCoords({ lat: exactCoords.lat, lng: exactCoords.lng, zoom: 7 });
+    } else if (prov?.center_lat && prov?.center_lng) {
       setFlyToCoords({ lat: Number(prov.center_lat), lng: Number(prov.center_lng), zoom: 7 });
     } else if (offProv) {
       const matchVillage = villages.find((v) => v.province_name === offProv.name);
@@ -643,13 +663,43 @@ export function PublicPortalView() {
     }
   }
 
+  const bgMap: Record<typeof a11yBg, string> = {
+    default: "",
+    white: "#ffffff",
+    cream: "#fef9ec",
+    ice: "#eef6ff",
+    dark: "#0f172a",
+  };
+  const textMap: Record<typeof a11yText, string> = {
+    default: "",
+    dark: "#0f172a",
+    navy: "#1e3a8a",
+    emerald: "#064e3b",
+    white: "#f8fafc",
+  };
+
   return (
     <div
       className={`min-h-screen bg-[var(--bg-canvas)] transition-all ${
-        highContrast ? "contrast-125" : ""
-      } ${highlightLinks ? "[&_a]:underline [&_a]:decoration-amber-400" : ""}`}
-      style={{ fontSize: `${fontScale}%` }}
+        fontBold ? "font-semibold" : ""
+      } ${wideLineHeight ? "leading-loose" : ""} ${
+        highlightLinks ? "[&_a]:underline [&_a]:decoration-amber-400 [&_a]:underline-offset-4" : ""
+      }`}
+      style={{
+        fontSize: `${fontScale}%`,
+        ...(bgMap[a11yBg] ? { backgroundColor: bgMap[a11yBg] } : {}),
+        ...(textMap[a11yText] ? { color: textMap[a11yText] } : {}),
+      }}
     >
+      <CinematicIntro
+        enabled={showIntro}
+        onComplete={() => {
+          setShowIntro(false);
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem("hr_intro_played", "1");
+          }
+        }}
+      />
       {/* Top Dark-Emerald Institutional Public Header (Profile on Right, Search Center, Logo on Left) */}
       <header className="sticky top-0 z-30 border-b border-emerald-900/40 bg-[#0d2b26] text-white shadow-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
@@ -1806,58 +1856,188 @@ export function PublicPortalView() {
         </button>
       </div>
 
-      {/* Floating Bottom-Left Accessibility Widget */}
+      {/* Floating Bottom-Left Accessibility ("تنظیمات خوانایی") Widget */}
       <div className="fixed bottom-5 left-5 z-40">
         {a11yOpen && (
-          <div className="mb-2 w-60 space-y-2.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-3.5 text-xs shadow-2xl">
-            <div className="flex items-center justify-between font-extrabold">
-              <span>تنظیمات دسترس‌پذیری و خوانایی</span>
-              <button type="button" onClick={() => setA11yOpen(false)} className="p-0.5 text-[var(--text-secondary)]">
+          <div className="mb-2.5 w-80 max-w-[90vw] space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-xs text-slate-900 shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-700">
+              <div>
+                <div className="text-sm font-black">تنظیمات خوانایی</div>
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  نمایش سایت را متناسب با نیاز خود تغییر دهید.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setA11yOpen(false)}
+                className="rounded-xl border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div>
-              <div className="mb-1 text-[11px] text-[var(--text-secondary)]">اندازه متن</div>
-              <div className="grid grid-cols-3 gap-1">
-                {([100, 115, 130] as const).map((sz) => (
+
+            <div className="space-y-1.5">
+              <div className="font-bold">اندازه نوشته‌ها</div>
+              <div className="grid grid-cols-5 gap-1.5" dir="ltr">
+                {([
+                  [90, "-A"],
+                  [100, "A"],
+                  [112, "+A"],
+                  [125, "++A"],
+                  [138, "+++A"],
+                ] as const).map(([sz, lbl]) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => setFontScale(sz)}
-                    className={`rounded-lg py-1 font-bold ${
-                      fontScale === sz ? "bg-emerald-600 text-white" : "bg-[var(--bg-canvas)]"
+                    className={`rounded-xl border py-2 text-xs font-extrabold transition ${
+                      fontScale === sz
+                        ? "border-teal-600 bg-teal-50 text-teal-800"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    {formatFaNumber(sz)}٪
+                    {lbl}
                   </button>
                 ))}
               </div>
             </div>
-            <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--bg-canvas)] px-3 py-2">
-              <span>کنتراست بالا</span>
-              <input
-                type="checkbox"
-                checked={highContrast}
-                onChange={(e) => setHighContrast(e.target.checked)}
-                className="accent-emerald-600"
-              />
-            </label>
-            <label className="flex cursor-pointer items-center justify-between rounded-xl bg-[var(--bg-canvas)] px-3 py-2">
-              <span>برجسته‌سازی لینک‌ها</span>
-              <input
-                type="checkbox"
-                checked={highlightLinks}
-                onChange={(e) => setHighlightLinks(e.target.checked)}
-                className="accent-emerald-600"
-              />
-            </label>
+
+            <div className="space-y-1.5">
+              <div className="font-bold">ضخامت نوشته‌ها</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFontBold(false)}
+                  className={`rounded-xl border py-2 font-bold ${
+                    !fontBold
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  معمولی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFontBold(true)}
+                  className={`rounded-xl border py-2 font-black ${
+                    fontBold
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  ضخیم
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-bold">رنگ زمینه صفحه</div>
+              <div className="flex items-center gap-2.5">
+                {([
+                  ["default", "linear-gradient(135deg,#ffffff 50%,#0f172a 50%)"],
+                  ["white", "#ffffff"],
+                  ["cream", "#fef9ec"],
+                  ["ice", "#eef6ff"],
+                  ["dark", "#0f172a"],
+                ] as const).map(([key, bg]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setA11yBg(key);
+                      if (key === "dark" && a11yText === "default") setA11yText("white");
+                      if (key !== "dark" && key !== "default" && a11yText === "white") setA11yText("dark");
+                    }}
+                    className={`h-8 w-8 rounded-full border-2 transition ${
+                      a11yBg === key ? "scale-110 border-teal-600 ring-2 ring-teal-300" : "border-slate-300"
+                    }`}
+                    style={{ background: bg }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-bold">رنگ متن</div>
+              <div className="flex items-center gap-2.5">
+                {([
+                  ["default", "linear-gradient(135deg,#0f172a 50%,#ffffff 50%)"],
+                  ["dark", "#0f172a"],
+                  ["navy", "#1e3a8a"],
+                  ["emerald", "#064e3b"],
+                  ["white", "#f8fafc"],
+                ] as const).map(([key, bg]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setA11yText(key)}
+                    className={`h-8 w-8 rounded-full border-2 transition ${
+                      a11yText === key ? "scale-110 border-teal-600 ring-2 ring-teal-300" : "border-slate-300"
+                    }`}
+                    style={{ background: bg }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+              <div className="font-bold">تنظیمات بیشتر</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWideLineHeight(false)}
+                  className={`rounded-xl border py-2 font-bold ${
+                    !wideLineHeight
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  فاصله عادی خطوط
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWideLineHeight(true)}
+                  className={`rounded-xl border py-2 font-bold ${
+                    wideLineHeight
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  خطوط بازتر
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHighlightLinks(false)}
+                  className={`rounded-xl border py-2 font-bold ${
+                    !highlightLinks
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  لینک‌های عادی
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHighlightLinks(true)}
+                  className={`rounded-xl border py-2 font-bold ${
+                    highlightLinks
+                      ? "border-teal-600 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  لینک‌های مشخص
+                </button>
+              </div>
+            </div>
           </div>
         )}
         <button
           type="button"
           onClick={() => setA11yOpen((v) => !v)}
           title="تنظیمات دسترس‌پذیری (Accessibility)"
-          className="flex h-12 w-12 items-center justify-center rounded-full border border-sky-300 bg-sky-600 text-white shadow-xl transition hover:scale-105 hover:bg-sky-700"
+          className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d4a63] text-white shadow-xl transition hover:scale-105 hover:bg-[#0a3a4e]"
         >
           <Accessibility className="h-6 w-6" />
         </button>

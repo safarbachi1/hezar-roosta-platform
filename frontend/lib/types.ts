@@ -699,6 +699,24 @@ export interface AiQueryResult {
   uncertainty_warning?: string;
   blocked?: boolean;
   fallback_used?: boolean;
+  analytics?: {
+    total_projects: number;
+    avg_progress_pct: number;
+    completed_count: number;
+    in_progress_count: number;
+    delayed_count: number;
+    status_counts?: Record<string, number>;
+    sector_counts?: Record<string, number>;
+    delayed_projects?: Array<{
+      id: number;
+      code: string;
+      title: string;
+      status: string;
+      progress_pct: number;
+      village?: string | null;
+      company?: string | null;
+    }>;
+  };
 }
 
 export interface AnomalyScanResult {

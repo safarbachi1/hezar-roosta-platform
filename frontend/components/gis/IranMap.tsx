@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { RotateCcw } from "lucide-react";
+import { Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import { GeoFeature, GeoZoneFeature } from "@/lib/types";
 import {
   formatFaNumber,
@@ -65,6 +65,7 @@ export default function IranMap({
   onSelectZone,
   onResetView,
 }: IranMapProps) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -339,7 +340,7 @@ export default function IranMap({
       boundsPoints.push([renderLat, renderLng]);
     });
 
-    if (!focusFeatureId && boundsPoints.length > 0 && containerRef.current?.isConnected) {
+    if (!focusFeatureId && !flyToCoords && boundsPoints.length > 0 && containerRef.current?.isConnected) {
       const bounds = L.latLngBounds(boundsPoints);
       if (bounds.isValid()) {
         try {
@@ -357,6 +358,7 @@ export default function IranMap({
     heatmapMode,
     colorByCompany,
     focusFeatureId,
+    flyToCoords,
     onSelectFeature,
   ]);
 
@@ -388,6 +390,19 @@ export default function IranMap({
     }
   }, [flyToCoords]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !containerRef.current?.isConnected) return;
+    const t = window.setTimeout(() => {
+      try {
+        map.invalidateSize({ animate: false });
+      } catch {
+        // ignore
+      }
+    }, 120);
+    return () => window.clearTimeout(t);
+  }, [isFullscreen]);
+
   function handleInternalReset() {
     const map = mapRef.current;
     if (map && containerRef.current?.isConnected) {
@@ -404,17 +419,34 @@ export default function IranMap({
   }
 
   return (
-    <div className="relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900">
-      <div ref={containerRef} className={`w-full ${heightClass}`} />
-      <button
-        type="button"
-        onClick={handleInternalReset}
-        className="absolute top-3 left-3 z-[450] inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-emerald-50 hover:text-emerald-700"
-        title="بازنشانی نمای نقشه به کل ایران"
-      >
-        <RotateCcw className="h-3.5 w-3.5" />
-        بازنشانی نقشه
-      </button>
+    <div
+      className={
+        isFullscreen
+          ? "fixed inset-0 z-[1300] flex flex-col bg-slate-100 dark:bg-slate-900"
+          : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900"
+      }
+    >
+      <div ref={containerRef} className={`w-full ${isFullscreen ? "h-screen flex-1" : heightClass}`} />
+      <div className="absolute top-3 left-3 z-[450] flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-sky-50 hover:text-sky-700"
+          title={isFullscreen ? "خروج از حالت تمام‌صفحه" : "نمایش تمام‌صفحه نقشه"}
+        >
+          {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          {isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+        </button>
+        <button
+          type="button"
+          onClick={handleInternalReset}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-emerald-50 hover:text-emerald-700"
+          title="بازنشانی نمای نقشه به کل ایران"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          بازنشانی نقشه
+        </button>
+      </div>
       <div className="pointer-events-none absolute bottom-7 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> روستا

@@ -163,22 +163,100 @@ class AiGatewayService
             ],
         ];
 
+        $liveAnalytics = null;
+        if ($audience !== 'public' && $scope !== null) {
+            $scopedProjects = Project::query()
+                ->with(['village:id,name', 'company:id,name'])
+                ->tap(fn ($q) => $scope->applyProjectScope($q))
+                ->get();
+
+            $totalPrj = $scopedProjects->count();
+            $avgProgress = $totalPrj > 0 ? round((float) $scopedProjects->avg('progress_pct'), 1) : 0.0;
+            $statusCounts = $scopedProjects->groupBy('status')->map->count()->all();
+            $sectorCounts = $scopedProjects->groupBy('sector')->map->count()->all();
+
+            $delayed = $scopedProjects
+                ->filter(function (Project $p) {
+                    if (in_array($p->status, ['paused', 'revision_requested'], true)) {
+                        return true;
+                    }
+                    if ($p->status === 'in_progress' && (float) $p->progress_pct < 40) {
+                        return true;
+                    }
+                    if ($p->end_date && $p->end_date->isPast() && $p->status !== 'completed') {
+                        return true;
+                    }
+
+                    return false;
+                })
+                ->take(6)
+                ->map(fn (Project $p) => [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'title' => $this->redactPii($p->title),
+                    'status' => $p->status,
+                    'progress_pct' => (float) $p->progress_pct,
+                    'village' => $p->village?->name,
+                    'company' => $p->company?->name,
+                ])
+                ->values()
+                ->all();
+
+            $liveAnalytics = [
+                'total_projects' => $totalPrj,
+                'avg_progress_pct' => $avgProgress,
+                'completed_count' => (int) ($statusCounts['completed'] ?? 0),
+                'in_progress_count' => (int) ($statusCounts['in_progress'] ?? 0),
+                'delayed_count' => count($delayed),
+                'status_counts' => $statusCounts,
+                'sector_counts' => $sectorCounts,
+                'delayed_projects' => $delayed,
+            ];
+        }
+
         $remote = $this->postToAiService('/rag/query', $payload);
         if ($remote !== null) {
             $remote['uncertainty_warning'] ??= 'این پاسخ صرفاً بر مبنای داده‌های مجاز در محدوده دسترسی شما تولید شده است.';
+            if ($liveAnalytics !== null) {
+                $remote['analytics'] = $liveAnalytics;
+            }
             $openAi = app(OpenAiClientService::class);
             if ($openAi->isLiveConfigured()) {
-                $contextJson = json_encode($remote['sources'] ?? [], JSON_UNESCAPED_UNICODE);
-                $sys = 'تو دستیار هوشمند رسمی طرح هزار روستا هستی. فقط بر اساس زمینه‌های مجاز و بدون افشای هیچ داده محرمانه یا هویتی، به فارسی روان و دقیق پاسخ بده.';
-                $usr = "پرسش: {$cleanQuery}\n\nاسناد مجاز بازیابی‌شده:\n{$contextJson}\n\nپیش‌نویس تحلیل داخلی:\n" . ($remote['answer'] ?? '');
-                $liveAnswer = $openAi->chat($sys, $usr, false, 600);
+                $contextJson = json_encode([
+                    'sources' => $remote['sources'] ?? [],
+                    'live_analytics' => $liveAnalytics,
+                ], JSON_UNESCAPED_UNICODE);
+                $sys = 'تو دستیار هوشمند رسمی طرح هزار روستا هستی. فقط بر اساس زمینه‌های مجاز و آمار زنده بدون افشای داده هویتی، به فارسی دقیق و تحلیلی پاسخ بده.';
+                $usr = "پرسش: {$cleanQuery}\n\nآمار و اسناد مجاز بازیابی‌شده:\n{$contextJson}\n\nپیش‌نویس تحلیل داخلی:\n" . ($remote['answer'] ?? '');
+                $liveAnswer = $openAi->chat($sys, $usr, false, 650);
                 if ($liveAnswer) {
                     $remote['answer'] = $liveAnswer;
                     $remote['reasons'][] = 'پاسخ با مدل انتخاب‌شده OpenAI پس از ناشناس‌سازی PII تولید شد.';
                 }
+            } elseif ($liveAnalytics !== null && $this->isProjectAnalyticsQuery($cleanQuery)) {
+                $remote['answer'] = $this->formatAnalyticsAnswer($liveAnalytics);
+                $remote['confidence'] = 0.92;
+                $remote['reasons'][] = 'تحلیل زنده از پایگاه داده عملیاتی در محدوده دسترسی ABAC شما محاسبه شد.';
             }
 
             return $remote;
+        }
+
+        if ($liveAnalytics !== null) {
+            return [
+                'answer' => $this->formatAnalyticsAnswer($liveAnalytics),
+                'analytics' => $liveAnalytics,
+                'sources' => [
+                    ['type' => 'live_projects_registry', 'scope' => $audience, 'matched_projects' => $liveAnalytics['total_projects']],
+                ],
+                'confidence' => 0.88,
+                'reasons' => [
+                    'فیلتر دسترسی RBAC+ABAC پیش از تحلیل اعمال شد',
+                    'آمار زنده پیشرفت، وضعیت و پروژه‌های عقب‌مانده از پایگاه داده محاسبه شد',
+                ],
+                'uncertainty_warning' => 'این تحلیل بر مبنای داده‌های زنده مجاز در محدوده دسترسی شما تولید شده است.',
+                'fallback_used' => true,
+            ];
         }
 
         $projectCount = Project::query()
@@ -187,9 +265,7 @@ class AiGatewayService
             ->count();
 
         return [
-            'answer' => $audience === 'public'
-                ? "در چارچوب اطلاعات عمومی طرح هزار روستا، هم‌اکنون {$projectCount} طرح غیرمحرمانه در دسترس عموم قرار دارد."
-                : "بر اساس داده‌های مجاز در محدوده دسترسی شما، {$projectCount} پروژه در سامانه ثبت شده است.",
+            'answer' => "در چارچوب اطلاعات عمومی طرح هزار روستا، هم‌اکنون {$projectCount} طرح غیرمحرمانه در دسترس عموم قرار دارد.",
             'sources' => [
                 ['type' => 'platform_registry', 'scope' => $audience, 'matched_projects' => $projectCount],
             ],
@@ -201,6 +277,29 @@ class AiGatewayService
             'uncertainty_warning' => 'این پاسخ صرفاً بر مبنای داده‌های ساخت‌یافته مجاز در محدوده دسترسی شما تولید شده است.',
             'fallback_used' => true,
         ];
+    }
+
+    private function isProjectAnalyticsQuery(string $query): bool
+    {
+        return preg_match('/(وضعیت|پیشرفت|درصد|عقب|تاخیر|تأخیر|طرح|پروژه|گزارش|آمار|کدوما)/u', $query) === 1;
+    }
+
+    private function formatAnalyticsAnswer(array $a): string
+    {
+        $delayedLines = collect($a['delayed_projects'] ?? [])
+            ->map(fn ($d) => "• {$d['code']} ({$d['title']}) — پیشرفت {$d['progress_pct']}٪")
+            ->implode("\n");
+
+        $base = "گزارش زنده وضعیت طرح‌ها در محدوده دسترسی شما:\n"
+            . "• مجموع پروژه‌ها: {$a['total_projects']} طرح\n"
+            . "• میانگین پیشرفت فیزیکی کل: {$a['avg_progress_pct']}٪\n"
+            . "• طرح‌های تکمیل‌شده: {$a['completed_count']} | در حال اجرا: {$a['in_progress_count']} | نیازمند پیگیری/عقب‌مانده: {$a['delayed_count']}";
+
+        if ($delayedLines !== '') {
+            $base .= "\n\nطرح‌های نیازمند توجه یا عقب‌مانده:\n{$delayedLines}";
+        }
+
+        return $base;
     }
 
     public function analyzeFeedback(string $message, string $category): array

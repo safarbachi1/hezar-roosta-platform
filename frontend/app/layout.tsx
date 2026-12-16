@@ -1,15 +1,6 @@
 import type { Metadata } from "next";
-import { Vazirmatn } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
-
-const vazirmatn = Vazirmatn({
-  subsets: ["arabic", "latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-  variable: "--font-vazirmatn",
-  display: "swap",
-  fallback: ["Tahoma", "Segoe UI", "system-ui", "sans-serif"],
-});
 
 export const metadata: Metadata = {
   title: "سامانه جامع طرح هزار روستا | هلدینگ اقتصاد مردمی",
@@ -23,7 +14,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fa" dir="rtl" className={vazirmatn.variable} suppressHydrationWarning>
+    <html lang="fa" dir="rtl" suppressHydrationWarning>
       <body className="min-h-screen antialiased selection:bg-emerald-500/20 selection:text-emerald-900 dark:selection:text-emerald-200">
         <AuthProvider>{children}</AuthProvider>
       </body>

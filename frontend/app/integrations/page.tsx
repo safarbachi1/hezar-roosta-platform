@@ -56,6 +56,8 @@ export default function IntegrationsPage() {
   const [meliPass, setMeliPass] = useState("");
   const [openKey, setOpenKey] = useState("");
   const [testPhone, setTestPhone] = useState("09120000000");
+  const [introEnabled, setIntroEnabled] = useState(true);
+  const [savingIntro, setSavingIntro] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -70,8 +72,14 @@ export default function IntegrationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<IntegrationsConfig>("/iam/settings/integrations");
+      const [res, portalRes] = await Promise.all([
+        apiFetch<IntegrationsConfig>("/iam/settings/integrations"),
+        apiFetch<{ intro_enabled: boolean }>("/public/portal-config").catch(() => ({
+          data: { intro_enabled: true },
+        })),
+      ]);
       setConfig(res.data);
+      setIntroEnabled(Boolean(portalRes.data?.intro_enabled ?? true));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در بارگذاری تنظیمات یکپارچه‌سازی.");
     } finally {
@@ -588,6 +596,47 @@ export default function IntegrationsPage() {
                   </button>
                 )}
               </div>
+            </div>
+          </Card>
+
+          {/* Public Portal Cinematic Intro Toggle */}
+          <Card
+            title="تنظیمات تجربه ورود درگاه عمومی مردم"
+            subtitle="کنترل نمایش انیمیشن سینمایی ورود (از جو زمین تا نقشه ایران، تهران و روستای فعال کشاورزی)"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <label className="flex items-center gap-2 font-bold">
+                <input
+                  type="checkbox"
+                  disabled={!canEdit || savingIntro}
+                  checked={introEnabled}
+                  onChange={async (e) => {
+                    const nextVal = e.target.checked;
+                    setIntroEnabled(nextVal);
+                    setSavingIntro(true);
+                    try {
+                      await apiFetch("/iam/settings/portal-config", {
+                        method: "PUT",
+                        body: { intro_enabled: nextVal },
+                      });
+                      setFeedback(
+                        nextVal
+                          ? "انیمیشن سینمایی ورود به درگاه عمومی فعال شد."
+                          : "انیمیشن سینمایی ورود به درگاه عمومی غیرفعال شد."
+                      );
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : "خطا در ذخیره تنظیمات انیمیشن ورود.");
+                    } finally {
+                      setSavingIntro(false);
+                    }
+                  }}
+                  className="accent-emerald-600"
+                />
+                نمایش انیمیشن سینمایی ورود هنگام باز شدن صفحه اصلی درگاه عمومی
+              </label>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                {introEnabled ? "فعال" : "غیرفعال"}
+              </span>
             </div>
           </Card>
         </div>

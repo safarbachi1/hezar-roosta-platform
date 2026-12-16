@@ -314,4 +314,43 @@ class SystemSettingsController extends Controller
 
         return ApiResponse::success(['fields' => $validated['fields']]);
     }
+
+    public function portalConfig(): JsonResponse
+    {
+        $setting = SystemSetting::where('key', 'portal.intro')->first();
+        $val = $setting?->value_json ?? ['intro_enabled' => true];
+
+        return ApiResponse::success([
+            'intro_enabled' => (bool) ($val['intro_enabled'] ?? true),
+        ]);
+    }
+
+    public function updatePortalConfig(Request $request): JsonResponse
+    {
+        $scope = AbacScope::forUser($request->user());
+        if (! $scope->hasRole(['holding_admin', 'holding_exec'])) {
+            return ApiResponse::error('FORBIDDEN_SCOPE', 'تنظیم نمایش انیمیشن ورود فقط برای مدیر سامانه مجاز است.', [], 403);
+        }
+
+        $validated = $request->validate([
+            'intro_enabled' => ['required', 'boolean'],
+        ]);
+
+        SystemSetting::updateOrCreate(
+            ['key' => 'portal.intro'],
+            [
+                'group' => 'portal',
+                'value_json' => ['intro_enabled' => (bool) $validated['intro_enabled']],
+                'updated_by' => $request->user()->id,
+            ]
+        );
+
+        AuditLogger::log('settings.portal_config_updated', $request->user()->id, 'system_setting', null, [
+            'intro_enabled' => (bool) $validated['intro_enabled'],
+        ], $request, 200);
+
+        return ApiResponse::success([
+            'intro_enabled' => (bool) $validated['intro_enabled'],
+        ]);
+    }
 }
