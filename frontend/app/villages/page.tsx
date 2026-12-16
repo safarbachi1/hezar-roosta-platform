@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   CheckCircle2,
-  FileDown,
   FileText,
   FolderPlus,
   Loader2,
@@ -32,11 +31,16 @@ import {
   WATER_STATUS_LABELS,
   formatFaNumber,
 } from "@/lib/persian";
-import { GeoDivision, Province, PublicVillage, ScoringCriterion, Village } from "@/lib/types";
+import { GeoDivision, Province, PublicVillage, ScoringCriterion, Sector, Village } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
 import { AlertBox, SectorBadge, StatusBadge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
+import {
+  getWorkflowStageMeta,
+  WorkflowPipelinePanel,
+} from "@/components/villages/WorkflowPipelinePanel";
+import { VillageWorkflowModal } from "@/components/villages/VillageWorkflowModal";
 
 export default function VillagesPage() {
   const { user, hasRole } = useAuth();
@@ -51,8 +55,13 @@ export default function VillagesPage() {
   const [provinceFilter, setProvinceFilter] = useState("");
   const [sectorFilter, setSectorFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [workflowStageFilter, setWorkflowStageFilter] = useState("");
   const [minScoreFilter, setMinScoreFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [stageCounts, setStageCounts] = useState<Record<string, number>>({});
+  const [workflowCompanies, setWorkflowCompanies] = useState<Array<{ id: number; name: string; sector?: Sector }>>([]);
+  const [workflowKamarbastehs, setWorkflowKamarbastehs] = useState<Array<{ id: number; name: string; email?: string }>>([]);
+  const [workflowModalVillageId, setWorkflowModalVillageId] = useState<number | null>(null);
 
   // Modals
   const [criteriaOpen, setCriteriaOpen] = useState(false);
@@ -126,6 +135,7 @@ export default function VillagesPage() {
       if (provinceFilter) params.set("province_id", provinceFilter);
       if (sectorFilter) params.set("sector", sectorFilter);
       if (statusFilter) params.set("status", statusFilter);
+      if (workflowStageFilter) params.set("workflow_stage", workflowStageFilter);
       if (minScoreFilter) params.set("min_score", minScoreFilter);
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
 
@@ -136,7 +146,30 @@ export default function VillagesPage() {
     } finally {
       setLoading(false);
     }
-  }, [provinceFilter, sectorFilter, statusFilter, minScoreFilter, searchQuery]);
+  }, [provinceFilter, sectorFilter, statusFilter, workflowStageFilter, minScoreFilter, searchQuery]);
+
+  const loadWorkflowSummary = useCallback(async () => {
+    try {
+      const res = await apiFetch<{
+        stage_counts: Record<string, number>;
+        companies: Array<{ id: number; name: string; sector?: Sector }>;
+        kamarbastehs: Array<{ id: number; name: string; email?: string }>;
+      }>("/villages/workflow/summary");
+      setStageCounts(res.data.stage_counts || {});
+      setWorkflowCompanies(res.data.companies || []);
+      setWorkflowKamarbastehs(res.data.kamarbastehs || []);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const timer = window.setTimeout(() => {
+      void loadWorkflowSummary();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [user, loadWorkflowSummary]);
 
   useEffect(() => {
     if (!user) return;
@@ -482,6 +515,21 @@ export default function VillagesPage() {
       {error && <AlertBox variant="error">{error}</AlertBox>}
       {feedback && <AlertBox variant="success">{feedback}</AlertBox>}
 
+      <WorkflowPipelinePanel
+        stageCounts={stageCounts}
+        activeStageFilter={workflowStageFilter}
+        onSelectStageFilter={setWorkflowStageFilter}
+        villages={villages}
+        companies={workflowCompanies}
+        kamarbastehs={workflowKamarbastehs}
+        onRefresh={async () => {
+          await loadVillages();
+          await loadWorkflowSummary();
+        }}
+        onNotify={(msg) => setFeedback(msg)}
+        onError={(msg) => setError(msg)}
+      />
+
       <Card>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative">
@@ -561,6 +609,7 @@ export default function VillagesPage() {
                   <th className="py-3 px-3">وضعیت آب</th>
                   <th className="py-3 px-3">بخش غالب</th>
                   <th className="py-3 px-3">امتیاز ترکیبی</th>
+                  <th className="py-3 px-3">مرحله چرخه‌کار</th>
                   <th className="py-3 px-3">وضعیت انتخاب</th>
                   <th className="py-3 px-3">اقدام</th>
                 </tr>
@@ -582,16 +631,33 @@ export default function VillagesPage() {
                       {formatFaNumber(v.composite_score, 1)}
                     </td>
                     <td className="py-3 px-3">
+                      <span
+                        className={`inline-flex rounded-full bg-gradient-to-l ${getWorkflowStageMeta(v.workflow_stage).color} px-2.5 py-1 text-[10px] font-bold text-white`}
+                      >
+                        {getWorkflowStageMeta(v.workflow_stage).short}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3">
                       <StatusBadge status={v.selection_status} />
                     </td>
                     <td className="py-3 px-3">
-                      <Link
-                        href={`/villages/${v.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
-                      >
-                        شناسنامه
-                        <ArrowLeft className="h-3 w-3" />
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setWorkflowModalVillageId(v.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 font-bold text-white hover:bg-indigo-700"
+                        >
+                          <Sliders className="h-3 w-3" />
+                          پرونده و امتیازدهی
+                        </button>
+                        <Link
+                          href={`/villages/${v.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
+                        >
+                          شناسنامه
+                          <ArrowLeft className="h-3 w-3" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1248,6 +1314,20 @@ export default function VillagesPage() {
           </div>
         )}
       </Modal>
+
+      <VillageWorkflowModal
+        villageId={workflowModalVillageId}
+        open={workflowModalVillageId !== null}
+        onClose={() => setWorkflowModalVillageId(null)}
+        companies={workflowCompanies}
+        kamarbastehs={workflowKamarbastehs}
+        onUpdated={async () => {
+          await loadVillages();
+          await loadWorkflowSummary();
+        }}
+        onNotify={(msg) => setFeedback(msg)}
+        onError={(msg) => setError(msg)}
+      />
     </AppShell>
   );
 }

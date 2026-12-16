@@ -131,7 +131,8 @@ class PublicPortalController extends Controller
     public function villages(Request $request): JsonResponse
     {
         $query = Village::query()
-            ->with(['province:id,name', 'county:id,name'])
+            ->with(['province:id,name', 'county:id,name', 'targetCompany:id,name'])
+            ->withCount(['elements' => fn ($q) => $q->whereIn('status', ['approved', 'funded', 'active'])])
             ->where('classification', '!=', 'confidential');
 
         if ($provinceId = $request->input('province_id')) {
@@ -152,7 +153,8 @@ class PublicPortalController extends Controller
 
     public function showVillage(int $id): JsonResponse
     {
-        $village = Village::with(['province:id,name', 'county:id,name'])
+        $village = Village::with(['province:id,name', 'county:id,name', 'targetCompany:id,name'])
+            ->withCount(['elements' => fn ($q) => $q->whereIn('status', ['approved', 'funded', 'active'])])
             ->where('classification', '!=', 'confidential')
             ->findOrFail($id);
 

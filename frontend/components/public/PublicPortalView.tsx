@@ -1683,6 +1683,27 @@ export function PublicPortalView() {
               <div>نیروی کار فعال: <strong>{selectedVillage.active_workforce ? `${formatFaNumber(selectedVillage.active_workforce)} نفر` : "—"}</strong></div>
               <div>وضعیت منابع آب: <strong>{WATER_STATUS_LABELS[selectedVillage.water_status || ""] || selectedVillage.water_status || "—"}</strong></div>
               <div>بخش اقتصادی غالب: <strong>{SECTOR_LABELS[selectedVillage.primary_sector] || selectedVillage.primary_sector}</strong></div>
+              <div>شرکت تخصصی متولی: <strong>{selectedVillage.target_company_name || "در حال تعیین"}</strong></div>
+              <div>
+                مرحله چرخه‌کار:{" "}
+                <strong className="text-emerald-700 dark:text-emerald-300">
+                  {{
+                    provincial_nominated: "معرفی‌شده توسط استان",
+                    assigned_to_kamarbasteh: "در دست بررسی میدانی کمربسته",
+                    general_profile_submitted: "ثبت شناسنامه عمومی",
+                    company_min_approved: "تأیید حداقلیات شرکت",
+                    special_profile_submitted: "تکمیل شناسنامه خاص با دانای روستا",
+                    final_approved: "تأیید نهایی و آماده عملیات",
+                    in_operations: "در حال عملیات و اجرای طرح",
+                  }[selectedVillage.workflow_stage || ""] || "در چرخه بررسی"}
+                </strong>
+              </div>
+              {selectedVillage.general_human_score !== null && selectedVillage.general_human_score !== undefined && (
+                <div>امتیاز شناسنامه عمومی: <strong>{formatFaNumber(selectedVillage.general_human_score, 1)} از ۱۰۰</strong></div>
+              )}
+              {selectedVillage.public_elements_count !== null && selectedVillage.public_elements_count !== undefined && (
+                <div>واحدها و مشاغل فعال معرفی‌شده: <strong>{formatFaNumber(selectedVillage.public_elements_count)} واحد</strong></div>
+              )}
             </div>
 
             <div className="space-y-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">

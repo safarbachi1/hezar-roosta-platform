@@ -21,7 +21,12 @@ class VillageController extends Controller
     public function index(Request $request): JsonResponse
     {
         $scope = AbacScope::forUser($request->user());
-        $query = Village::query()->with(['province:id,name,code', 'county:id,name']);
+        $query = Village::query()->with([
+            'province:id,name,code',
+            'county:id,name',
+            'assignedKamarbasteh:id,name',
+            'targetCompany:id,name,sector',
+        ]);
         $scope->applyVillageScope($query);
 
         if ($provinceId = $request->input('province_id')) {
@@ -49,6 +54,10 @@ class VillageController extends Controller
 
         if ($status = $request->input('status')) {
             $query->where('selection_status', $status);
+        }
+
+        if ($workflowStage = $request->input('workflow_stage')) {
+            $query->where('workflow_stage', $workflowStage);
         }
 
         if ($q = $request->input('q')) {

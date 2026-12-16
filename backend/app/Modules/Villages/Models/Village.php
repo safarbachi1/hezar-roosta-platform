@@ -2,7 +2,9 @@
 
 namespace App\Modules\Villages\Models;
 
+use App\Models\User;
 use App\Modules\IAM\Models\County;
+use App\Modules\IAM\Models\Organization;
 use App\Modules\IAM\Models\Province;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +35,14 @@ class Village extends Model
         'environmental_limits',
         'composite_score',
         'selection_status',
+        'workflow_stage',
+        'assigned_kamarbasteh_id',
+        'target_company_id',
+        'nominated_by',
+        'general_human_score',
+        'general_ai_score',
+        'special_human_score',
+        'special_ai_score',
         'primary_sector',
         'data_source',
         'recorded_at',
@@ -58,6 +68,10 @@ class Village extends Model
             'market_access' => 'float',
             'social_readiness' => 'float',
             'composite_score' => 'float',
+            'general_human_score' => 'float',
+            'general_ai_score' => 'float',
+            'special_human_score' => 'float',
+            'special_ai_score' => 'float',
             'environmental_limits' => 'array',
             'recorded_at' => 'datetime',
             'is_demo' => 'boolean',
@@ -82,5 +96,25 @@ class Village extends Model
     public function projects(): HasMany
     {
         return $this->hasMany(Project::class);
+    }
+
+    public function assignedKamarbasteh(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_kamarbasteh_id');
+    }
+
+    public function targetCompany(): BelongsTo
+    {
+        return $this->belongsTo(Organization::class, 'target_company_id');
+    }
+
+    public function profiles(): HasMany
+    {
+        return $this->hasMany(VillageProfile::class);
+    }
+
+    public function elements(): HasMany
+    {
+        return $this->hasMany(VillageElement::class);
     }
 }

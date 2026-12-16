@@ -32,6 +32,11 @@ class PublicAllowlistTransformer
             'social_readiness' => $village->social_readiness,
             'primary_sector' => $village->primary_sector,
             'selection_status' => $village->selection_status,
+            'workflow_stage' => $village->workflow_stage,
+            'target_company_name' => $village->targetCompany?->name,
+            'general_human_score' => $village->general_human_score,
+            'special_human_score' => $village->special_human_score,
+            'public_elements_count' => $village->elements_count ?? ($village->relationLoaded('elements') ? $village->elements->count() : 0),
             'composite_score' => $village->composite_score,
             'is_demo' => $village->is_demo,
         ];

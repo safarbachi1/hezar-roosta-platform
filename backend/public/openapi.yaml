@@ -455,3 +455,84 @@ paths:
       responses:
         '200':
           description: Detected anomalies
+  /villages/workflow/summary:
+    get:
+      summary: Village dossier workflow stage counts, companies, and kamarbasteh list
+      responses:
+        '200':
+          description: Workflow summary
+  /villages/company-indicators:
+    get:
+      summary: List company-defined 100-point scoring indicators
+      responses:
+        '200':
+          description: Indicators list
+    post:
+      summary: Create or update a company scoring indicator
+      responses:
+        '200':
+          description: Saved indicator
+  /villages/nominate:
+    post:
+      summary: Provincial representative nominates villages and sends to center/kamarbasteh
+      responses:
+        '200':
+          description: Nominated village IDs
+  /villages/{id}/dossier:
+    get:
+      summary: Full village dossier (workflow stage, indicators, general & special profiles, elements)
+      responses:
+        '200':
+          description: Village dossier
+  /villages/{id}/assign-kamarbasteh:
+    post:
+      summary: Assign kamarbasteh and target company to village dossier
+      responses:
+        '200':
+          description: Updated village
+  /villages/{id}/profiles/ai-score:
+    post:
+      summary: AI scoring and analysis for general or special village profile
+      responses:
+        '200':
+          description: AI score analysis
+  /villages/{id}/profiles:
+    post:
+      summary: Submit general or special village profile with slider/manual indicator scores
+      responses:
+        '200':
+          description: Saved village profile
+  /villages/{id}/workflow/review:
+    post:
+      summary: Company minimum approval or higher-up final approval/rejection
+      responses:
+        '200':
+          description: Transitioned village
+  /villages/element-types:
+    get:
+      summary: List configurable village element/unit types
+      responses:
+        '200':
+          description: Element types list
+    post:
+      summary: Create or update configurable village element/unit type
+      responses:
+        '200':
+          description: Saved element type
+  /villages/{id}/elements:
+    get:
+      summary: List village elements/beneficiaries introduced by kamarbasteh
+      responses:
+        '200':
+          description: Elements list
+    post:
+      summary: Introduce a village element, job, or beneficiary for services/facilities
+      responses:
+        '201':
+          description: Created element
+  /village-elements/{elementId}:
+    patch:
+      summary: Approve or fund an introduced village element
+      responses:
+        '200':
+          description: Updated element

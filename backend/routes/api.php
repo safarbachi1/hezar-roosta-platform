@@ -20,6 +20,7 @@ use App\Modules\Support\Controllers\TicketController;
 use App\Modules\Sync\Controllers\SyncController;
 use App\Modules\Villages\Controllers\ScoringCriterionController;
 use App\Modules\Villages\Controllers\VillageController;
+use App\Modules\Villages\Controllers\VillageWorkflowController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -98,12 +99,29 @@ Route::prefix('v1')->group(function () {
         // Villages & Selection (static routes before {id})
         Route::get('/villages/scoring-criteria', [ScoringCriterionController::class, 'index']);
         Route::put('/villages/scoring-criteria', [ScoringCriterionController::class, 'update']);
+        Route::get('/villages/workflow/summary', [VillageWorkflowController::class, 'summary']);
+        Route::get('/villages/company-indicators', [VillageWorkflowController::class, 'indicatorsIndex']);
+        Route::post('/villages/company-indicators', [VillageWorkflowController::class, 'indicatorsStore']);
+        Route::delete('/villages/company-indicators/{id}', [VillageWorkflowController::class, 'indicatorsDestroy'])->whereNumber('id');
+        Route::post('/villages/nominate', [VillageWorkflowController::class, 'nominate']);
+        Route::get('/villages/element-types', [VillageWorkflowController::class, 'elementTypesIndex']);
+        Route::post('/villages/element-types', [VillageWorkflowController::class, 'elementTypesStore']);
+        Route::delete('/villages/element-types/{id}', [VillageWorkflowController::class, 'elementTypesDestroy'])->whereNumber('id');
+        Route::patch('/village-elements/{elementId}', [VillageWorkflowController::class, 'elementsUpdate'])->whereNumber('elementId');
+
         Route::get('/villages', [VillageController::class, 'index']);
         Route::post('/villages', [VillageController::class, 'store']);
         Route::get('/villages/{id}', [VillageController::class, 'show'])->whereNumber('id');
         Route::put('/villages/{id}', [VillageController::class, 'update'])->whereNumber('id');
         Route::post('/villages/{id}/recalculate-score', [VillageController::class, 'recalculateScore'])->whereNumber('id');
         Route::post('/villages/{id}/reviews', [VillageController::class, 'storeReview'])->whereNumber('id');
+        Route::get('/villages/{id}/dossier', [VillageWorkflowController::class, 'dossier'])->whereNumber('id');
+        Route::post('/villages/{id}/assign-kamarbasteh', [VillageWorkflowController::class, 'assignKamarbasteh'])->whereNumber('id');
+        Route::post('/villages/{id}/profiles/ai-score', [VillageWorkflowController::class, 'aiScore'])->whereNumber('id')->middleware('throttle:ai-gateway');
+        Route::post('/villages/{id}/profiles', [VillageWorkflowController::class, 'submitProfile'])->whereNumber('id');
+        Route::post('/villages/{id}/workflow/review', [VillageWorkflowController::class, 'reviewWorkflow'])->whereNumber('id');
+        Route::get('/villages/{id}/elements', [VillageWorkflowController::class, 'elementsIndex'])->whereNumber('id');
+        Route::post('/villages/{id}/elements', [VillageWorkflowController::class, 'elementsStore'])->whereNumber('id');
 
         // Operations & Projects
         Route::get('/projects', [ProjectController::class, 'index']);

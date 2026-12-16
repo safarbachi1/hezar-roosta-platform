@@ -215,6 +215,15 @@ export interface Village {
   environmental_limits?: Record<string, unknown> | null;
   composite_score: number;
   selection_status: "candidate" | "shortlisted" | "selected" | "rejected";
+  workflow_stage?: string;
+  assigned_kamarbasteh_id?: number | null;
+  target_company_id?: number | null;
+  assigned_kamarbasteh?: { id: number; name: string; email?: string } | null;
+  target_company?: { id: number; name: string; sector?: Sector } | null;
+  general_human_score?: number | null;
+  general_ai_score?: number | null;
+  special_human_score?: number | null;
+  special_ai_score?: number | null;
   primary_sector: Sector;
   data_source?: string | null;
   recorded_at?: string | null;
@@ -591,6 +600,11 @@ export interface PublicVillage {
   lng: number;
   primary_sector: Sector;
   selection_status: string;
+  workflow_stage?: string | null;
+  target_company_name?: string | null;
+  general_human_score?: number | null;
+  special_human_score?: number | null;
+  public_elements_count?: number | null;
   composite_score: number;
   population?: number | null;
   active_workforce?: number | null;
@@ -816,4 +830,98 @@ export interface RegistrationFieldConfig {
   label: string;
   enabled: boolean;
   required: boolean;
+}
+
+
+export type VillageWorkflowStage =
+  | "provincial_nominated"
+  | "assigned_to_kamarbasteh"
+  | "general_profile_submitted"
+  | "company_min_approved"
+  | "special_profile_submitted"
+  | "final_approved"
+  | "in_operations"
+  | "rejected";
+
+export interface CompanyIndicator {
+  id: number;
+  organization_id?: number | null;
+  organization?: { id: number; name: string; sector?: Sector } | null;
+  sector: Sector;
+  stage: "general" | "special";
+  code: string;
+  title: string;
+  description?: string | null;
+  max_score: number;
+  unit: string;
+  is_required: boolean;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export interface VillageIndicatorScoreRow {
+  indicator_id: number;
+  code?: string;
+  title: string;
+  max_score: number;
+  human_score: number;
+  ai_score?: number;
+  note?: string;
+  reason?: string;
+}
+
+export interface VillageProfile {
+  id: number;
+  village_id: number;
+  organization_id?: number | null;
+  profile_type: "general" | "special";
+  filled_by?: number | null;
+  filler?: { id: number; name: string } | null;
+  village_expert_name?: string | null;
+  village_expert_role?: string | null;
+  indicator_scores: VillageIndicatorScoreRow[];
+  details_json?: Record<string, unknown> | null;
+  human_total_score: number;
+  ai_total_score?: number | null;
+  ai_summary?: string | null;
+  status: "draft" | "submitted" | "approved" | "revision_requested";
+  reviewed_by?: number | null;
+  reviewer?: { id: number; name: string } | null;
+  review_note?: string | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface VillageElementType {
+  id: number;
+  organization_id?: number | null;
+  organization?: { id: number; name: string } | null;
+  sector: Sector;
+  key: string;
+  title: string;
+  unit_label: string;
+  is_active: boolean;
+}
+
+export interface VillageElement {
+  id: number;
+  village_id: number;
+  element_type_id: number;
+  element_type?: VillageElementType | null;
+  organization_id?: number | null;
+  introduced_by?: number | null;
+  introducer?: { id: number; name: string } | null;
+  approver?: { id: number; name: string } | null;
+  title: string;
+  beneficiary_name?: string | null;
+  beneficiary_national_code?: string | null;
+  beneficiary_phone?: string | null;
+  support_type: "facility" | "service" | "grant" | "training" | "equipment";
+  requested_amount: number;
+  approved_amount: number;
+  quantity: number;
+  status: "introduced" | "under_review" | "approved" | "funded" | "active" | "rejected";
+  attributes_json?: Record<string, unknown> | null;
+  notes?: string | null;
+  approved_at?: string | null;
 }
