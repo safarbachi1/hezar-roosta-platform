@@ -1,38 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Globe2, MapPin, Sprout, X } from "lucide-react";
-
-const STAGES = [
-  {
-    id: 0,
-    badge: "مرحله ۱ • مدار زمین",
-    title: "ورود از جو زمین به فلات ایران",
-    subtitle: "پایش ماهواره‌ای و مکانی زیست‌بوم توسعه روستایی",
-    icon: Globe2,
-  },
-  {
-    id: 1,
-    badge: "مرحله ۲ • نقشه جامع ایران",
-    title: "۳۱ استان و ۹۹٬۳۱۷ آبادی و روستا",
-    subtitle: "اتصال یکپارچه تقسیمات رسمی کشور به سامانه هزار روستا",
-    icon: MapPin,
-  },
-  {
-    id: 2,
-    badge: "مرحله ۳ • استان تهران و کانون‌های اجرایی",
-    title: "تمرکز بر کانون‌های مولد اقتصاد مردمی",
-    subtitle: "شناسایی ظرفیت‌های کشاورزی، دامپروری، شیلات و گردشگری",
-    icon: MapPin,
-  },
-  {
-    id: 3,
-    badge: "مرحله ۴ • روستای فعال کشاورزی",
-    title: "تلاش مردم و بهره‌وری پایدار در مزرعه",
-    subtitle: "خوش آمدید به درگاه شفافیت طرح هزار روستا",
-    icon: Sprout,
-  },
-];
+import { X } from "lucide-react";
 
 export function CinematicIntro({
   enabled,
@@ -41,16 +10,16 @@ export function CinematicIntro({
   enabled: boolean;
   onComplete: () => void;
 }) {
-  const [stage, setStage] = useState(0);
+  const [scene, setScene] = useState<0 | 1 | 2 | 3>(0);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
-    const t1 = window.setTimeout(() => setStage(1), 1050);
-    const t2 = window.setTimeout(() => setStage(2), 2150);
-    const t3 = window.setTimeout(() => setStage(3), 3250);
-    const t4 = window.setTimeout(() => setFading(true), 4300);
-    const t5 = window.setTimeout(() => onComplete(), 4850);
+    const t1 = window.setTimeout(() => setScene(1), 1200);
+    const t2 = window.setTimeout(() => setScene(2), 2500);
+    const t3 = window.setTimeout(() => setScene(3), 3800);
+    const t4 = window.setTimeout(() => setFading(true), 5300);
+    const t5 = window.setTimeout(() => onComplete(), 5900);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -62,125 +31,229 @@ export function CinematicIntro({
 
   if (!enabled) return null;
 
-  const current = STAGES[stage] || STAGES[0];
-  const Icon = current.icon;
-
   return (
     <div
-      className={`fixed inset-0 z-[2000] flex flex-col items-center justify-center overflow-hidden bg-[#04120f] text-white transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[2000] overflow-hidden bg-[#020b12] text-white transition-opacity duration-700 ${
         fading ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
-      {/* Animated Starfield & Atmosphere */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(16,185,129,0.22)_0%,rgba(4,18,15,0.96)_65%)]" />
-      <div
-        className="pointer-events-none absolute h-[520px] w-[520px] rounded-full border border-emerald-400/20 transition-transform duration-1000"
-        style={{ transform: `scale(${0.65 + stage * 0.35})` }}
-      />
-      <div
-        className="pointer-events-none absolute h-[340px] w-[340px] rounded-full border border-amber-400/25 transition-transform duration-1000"
-        style={{ transform: `scale(${0.7 + stage * 0.28})` }}
-      />
-
       <button
         type="button"
         onClick={onComplete}
-        className="absolute top-6 left-6 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-bold text-white backdrop-blur-sm transition hover:bg-white/20"
+        className="fixed top-5 left-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/40 px-4 py-1.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-black/65"
       >
         <X className="h-3.5 w-3.5" />
-        رد کردن و ورود به سایت
+        ورود سریع به سامانه
       </button>
 
-      {/* Visual Stage Canvas */}
-      <div className="relative z-10 flex max-w-xl flex-col items-center px-6 text-center">
-        <div className="relative mb-6 flex h-56 w-56 items-center justify-center">
-          {stage === 0 && (
-            <svg viewBox="0 0 220 220" className="h-52 w-52 animate-pulse">
-              <defs>
-                <radialGradient id="earthGrad" cx="40%" cy="35%" r="60%">
-                  <stop offset="0%" stopColor="#34d399" />
-                  <stop offset="55%" stopColor="#047857" />
-                  <stop offset="100%" stopColor="#064e3b" />
-                </radialGradient>
-              </defs>
-              <circle cx="110" cy="110" r="82" fill="url(#earthGrad)" stroke="#6ee7b7" strokeWidth="2" />
-              <ellipse cx="110" cy="110" rx="82" ry="30" fill="none" stroke="#a7f3d0" strokeOpacity="0.4" />
-              <ellipse cx="110" cy="110" rx="34" ry="82" fill="none" stroke="#a7f3d0" strokeOpacity="0.4" />
-              <circle cx="122" cy="88" r="8" fill="#fbbf24" />
-              <circle cx="122" cy="88" r="18" fill="none" stroke="#fbbf24" strokeWidth="1.5" strokeDasharray="3 3" />
-            </svg>
-          )}
-
-          {stage === 1 && (
-            <svg viewBox="0 0 240 220" className="h-52 w-56">
-              <path
-                d="M45,65 L85,40 L135,45 L175,35 L205,70 L195,125 L210,165 L165,180 L120,165 L75,175 L50,130 Z"
-                fill="#065f46"
-                stroke="#34d399"
-                strokeWidth="3"
-              />
-              {[
-                [105, 85],
-                [80, 75],
-                [150, 75],
-                [125, 125],
-                [165, 145],
-              ].map(([cx, cy], i) => (
-                <g key={i}>
-                  <circle cx={cx} cy={cy} r="5" fill="#fbbf24" />
-                  <circle cx={cx} cy={cy} r="12" fill="none" stroke="#fbbf24" strokeOpacity="0.5" />
-                </g>
-              ))}
-            </svg>
-          )}
-
-          {stage === 2 && (
-            <svg viewBox="0 0 240 220" className="h-52 w-56">
-              <circle cx="120" cy="110" r="84" fill="#064e3b" stroke="#fbbf24" strokeWidth="2.5" strokeDasharray="6 4" />
-              <path d="M55,140 Q120,60 185,135" fill="none" stroke="#6ee7b7" strokeWidth="3" />
-              <circle cx="120" cy="98" r="14" fill="#fbbf24" />
-              <text x="120" y="135" textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="bold">
-                استان تهران و حومه
-              </text>
-            </svg>
-          )}
-
-          {stage === 3 && (
-            <svg viewBox="0 0 260 220" className="h-52 w-64">
-              <rect x="20" y="135" width="220" height="55" rx="14" fill="#065f46" />
-              <path d="M35,140 Q130,105 225,140" fill="#10b981" opacity="0.65" />
-              {/* Greenhouse */}
-              <path d="M60,135 L60,102 Q90,78 120,102 L120,135 Z" fill="#a7f3d0" fillOpacity="0.3" stroke="#6ee7b7" strokeWidth="2.5" />
-              {/* Crops & Sun */}
-              <circle cx="205" cy="58" r="20" fill="#fbbf24" />
-              {[145, 165, 185, 205].map((x) => (
-                <g key={x}>
-                  <line x1={x} y1="145" x2={x} y2="122" stroke="#34d399" strokeWidth="3" />
-                  <circle cx={x} cy="120" r="5" fill="#4ade80" />
-                </g>
-              ))}
-            </svg>
-          )}
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3.5 py-1 text-[11px] font-bold text-emerald-200">
-          <Icon className="h-3.5 w-3.5 text-amber-300" />
-          {current.badge}
-        </span>
-        <h2 className="mt-3 text-2xl font-black text-white sm:text-3xl">{current.title}</h2>
-        <p className="mt-2 text-xs text-emerald-100/85 sm:text-sm">{current.subtitle}</p>
-
-        {/* Stage Progress Dots */}
-        <div className="mt-6 flex items-center gap-2">
-          {STAGES.map((s) => (
-            <span
-              key={s.id}
-              className={`h-2 rounded-full transition-all duration-300 ${
-                stage === s.id ? "w-8 bg-amber-400" : stage > s.id ? "w-2.5 bg-emerald-400" : "w-2.5 bg-white/25"
-              }`}
-            />
+      {/* SCENE 0: Deep Space Atmosphere -> Zooming into Earth */}
+      <div
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-1000 ease-in-out ${
+          scene === 0 ? "scale-100 opacity-100" : "pointer-events-none scale-[2.6] opacity-0"
+        }`}
+      >
+        <svg viewBox="0 0 1200 700" className="h-full w-full object-cover" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="spaceBg" cx="50%" cy="50%" r="70%">
+              <stop offset="0%" stopColor="#072235" />
+              <stop offset="60%" stopColor="#03101a" />
+              <stop offset="100%" stopColor="#010508" />
+            </radialGradient>
+            <radialGradient id="globeGrad" cx="42%" cy="38%" r="58%">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="45%" stopColor="#0284c7" />
+              <stop offset="80%" stopColor="#064e3b" />
+              <stop offset="100%" stopColor="#021814" />
+            </radialGradient>
+            <radialGradient id="atmoGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="75%" stopColor="#38bdf8" stopOpacity="0" />
+              <stop offset="92%" stopColor="#34d399" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="700" fill="url(#spaceBg)" />
+          {/* Stars */}
+          {[
+            [120, 90], [260, 170], [410, 80], [880, 110], [1040, 180], [950, 520], [190, 540], [340, 610], [790, 590], [1110, 410],
+          ].map(([x, y], idx) => (
+            <circle key={idx} cx={x} cy={y} r={idx % 2 === 0 ? 2 : 1.3} fill="#e0f2fe" opacity="0.8">
+              <animate attributeName="opacity" values="0.3;1;0.3" dur={`${1.6 + idx * 0.2}s`} repeatCount="indefinite" />
+            </circle>
           ))}
-        </div>
+          {/* Atmosphere Ring */}
+          <circle cx="600" cy="350" r="245" fill="url(#atmoGlow)" />
+          {/* Earth Sphere */}
+          <circle cx="600" cy="350" r="210" fill="url(#globeGrad)" stroke="#7dd3fc" strokeOpacity="0.45" strokeWidth="2" />
+          {/* Continents Silhouette */}
+          <path
+            d="M490,255 Q545,220 615,245 Q670,270 695,335 Q655,390 595,375 Q540,360 505,310 Z"
+            fill="#10b981"
+            fillOpacity="0.7"
+          />
+          <path
+            d="M575,280 L615,270 L645,295 L638,332 L605,342 L580,315 Z"
+            fill="#fbbf24"
+            fillOpacity="0.85"
+          />
+          {/* Target Pulse on Iran */}
+          <circle cx="612" cy="304" r="10" fill="#fbbf24">
+            <animate attributeName="r" values="6;14;6" dur="1.1s" repeatCount="indefinite" />
+          </circle>
+          <circle cx="612" cy="304" r="26" fill="none" stroke="#fbbf24" strokeWidth="2" strokeOpacity="0.7">
+            <animate attributeName="r" values="14;36;14" dur="1.1s" repeatCount="indefinite" />
+          </circle>
+        </svg>
+      </div>
+
+      {/* SCENE 1: Full-Screen Topographic Iran Map + Network Pulse */}
+      <div
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-1000 ease-in-out ${
+          scene === 1
+            ? "scale-100 opacity-100"
+            : scene < 1
+              ? "pointer-events-none scale-75 opacity-0"
+              : "pointer-events-none scale-[2.4] opacity-0"
+        }`}
+      >
+        <svg viewBox="0 0 1200 700" className="h-full w-full object-cover" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="iranBg" cx="50%" cy="50%" r="70%">
+              <stop offset="0%" stopColor="#0a332a" />
+              <stop offset="100%" stopColor="#031310" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="700" fill="url(#iranBg)" />
+          {/* Latitude / Longitude Grid */}
+          {[140, 280, 420, 560].map((y) => (
+            <line key={`h${y}`} x1="0" y1={y} x2="1200" y2={y} stroke="#10b981" strokeOpacity="0.12" />
+          ))}
+          {[200, 400, 600, 800, 1000].map((x) => (
+            <line key={`v${x}`} x1={x} y1="0" x2={x} y2="700" stroke="#10b981" strokeOpacity="0.12" />
+          ))}
+          {/* Stylized Iran Map */}
+          <path
+            d="M310,165 L405,115 L520,145 L640,120 L775,145 L875,215 L865,335 L915,445 L845,565 L715,540 L595,585 L490,515 L415,410 L335,315 Z"
+            fill="#065f46"
+            fillOpacity="0.75"
+            stroke="#34d399"
+            strokeWidth="4"
+          />
+          {/* Glowing Routes across Iran */}
+          <path
+            d="M420,190 Q540,245 600,260 T795,250 M600,260 Q575,380 545,495 M600,260 Q700,390 790,480"
+            fill="none"
+            stroke="#fbbf24"
+            strokeWidth="2.5"
+            strokeDasharray="8 6"
+            opacity="0.8"
+          />
+          {/* Tehran Focal Hub */}
+          <circle cx="575" cy="240" r="14" fill="#fbbf24" />
+          <circle cx="575" cy="240" r="34" fill="none" stroke="#fbbf24" strokeWidth="2.5">
+            <animate attributeName="r" values="18;48;18" dur="1.2s" repeatCount="indefinite" />
+          </circle>
+          {/* Provincial Nodes */}
+          {[
+            [405, 185], [475, 195], [530, 320], [560, 465], [755, 240], [720, 435], [450, 355],
+          ].map(([cx, cy], i) => (
+            <circle key={i} cx={cx} cy={cy} r="7" fill="#34d399" />
+          ))}
+        </svg>
+      </div>
+
+      {/* SCENE 2: Tehran & Alborz Foothills Aerial Zoom */}
+      <div
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-1000 ease-in-out ${
+          scene === 2
+            ? "scale-100 opacity-100"
+            : scene < 2
+              ? "pointer-events-none scale-75 opacity-0"
+              : "pointer-events-none scale-[2.2] opacity-0"
+        }`}
+      >
+        <svg viewBox="0 0 1200 700" className="h-full w-full object-cover" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="skyTehran" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0b2938" />
+              <stop offset="100%" stopColor="#0d3b32" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="700" fill="url(#skyTehran)" />
+          {/* Alborz Mountain Range */}
+          <path d="M0,370 L180,230 L340,310 L540,180 L760,290 L960,195 L1200,320 L1200,700 L0,700 Z" fill="#064e3b" />
+          <path d="M490,210 L540,180 L595,215 L560,225 L525,215 Z" fill="#e2e8f0" opacity="0.85" />
+          {/* Tehran Grid & Green Corridor */}
+          <circle cx="600" cy="440" r="185" fill="none" stroke="#fbbf24" strokeWidth="2" strokeDasharray="10 6" opacity="0.7" />
+          <circle cx="600" cy="440" r="110" fill="#10b981" fillOpacity="0.2" stroke="#34d399" strokeWidth="2.5" />
+          <path d="M250,480 Q600,390 960,490" fill="none" stroke="#38bdf8" strokeWidth="4" strokeOpacity="0.6" />
+          <circle cx="600" cy="440" r="16" fill="#fbbf24" />
+        </svg>
+      </div>
+
+      {/* SCENE 3: Active Agricultural Village & Farmers Working */}
+      <div
+        className={`absolute inset-0 flex items-center justify-center transition-all duration-1000 ease-in-out ${
+          scene === 3 ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
+        }`}
+      >
+        <svg viewBox="0 0 1200 700" className="h-full w-full object-cover" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="villageSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.85" />
+              <stop offset="65%" stopColor="#bae6fd" />
+              <stop offset="100%" stopColor="#fef3c7" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="700" fill="url(#villageSky)" />
+          {/* Warm Sun */}
+          <circle cx="980" cy="145" r="64" fill="#fbbf24" />
+          <circle cx="980" cy="145" r="95" fill="#fbbf24" fillOpacity="0.25">
+            <animate attributeName="r" values="85;110;85" dur="2s" repeatCount="indefinite" />
+          </circle>
+          {/* Distant Hills */}
+          <path d="M0,410 Q280,310 580,390 T1200,370 L1200,700 L0,700 Z" fill="#059669" />
+          {/* Cultivated Green Fields */}
+          <path d="M0,470 Q420,410 820,480 T1200,450 L1200,700 L0,700 Z" fill="#10b981" />
+          <path d="M0,560 Q500,510 1200,575 L1200,700 L0,700 Z" fill="#047857" />
+          {/* Irrigation Canal */}
+          <path d="M0,540 Q520,490 1200,565" fill="none" stroke="#38bdf8" strokeWidth="14" strokeOpacity="0.75" />
+          {/* Modern Agricultural Greenhouses */}
+          {[140, 320].map((gx) => (
+            <g key={gx}>
+              <path
+                d={`M${gx},490 L${gx},425 Q${gx + 65},380 ${gx + 130},425 L${gx + 130},490 Z`}
+                fill="#ecfdf5"
+                fillOpacity="0.8"
+                stroke="#065f46"
+                strokeWidth="4"
+              />
+              <line x1={gx + 65} y1="402" x2={gx + 65} y2="490" stroke="#047857" strokeWidth="2" />
+            </g>
+          ))}
+          {/* Moving Tractor on Field */}
+          <g>
+            <animateTransform attributeName="transform" type="translate" from="-80 0" to="160 0" dur="3s" repeatCount="indefinite" />
+            <rect x="640" y="455" width="58" height="28" rx="6" fill="#d97706" />
+            <rect x="652" y="435" width="28" height="22" rx="4" fill="#fef3c7" stroke="#b45309" strokeWidth="3" />
+            <circle cx="654" cy="488" r="14" fill="#1e293b" />
+            <circle cx="688" cy="492" r="10" fill="#1e293b" />
+          </g>
+          {/* Active Farmers Working */}
+          {[840, 910, 985].map((fx, idx) => (
+            <g key={fx}>
+              <circle cx={fx} cy={520 + idx * 8} r="10" fill="#fef08a" />
+              <path d={`M${fx - 12},${558 + idx * 8} Q${fx},${532 + idx * 8} ${fx + 12},${558 + idx * 8} Z`} fill="#0f766e" />
+              <line x1={fx + 10} y1={542 + idx * 8} x2={fx + 22} y2={562 + idx * 8} stroke="#fbbf24" strokeWidth="3" />
+            </g>
+          ))}
+          {/* Subtle Brand Title Overlay */}
+          <g transform="translate(600, 635)">
+            <rect x="-240" y="-32" width="480" height="58" rx="29" fill="#064e3b" fillOpacity="0.88" stroke="#34d399" strokeWidth="2" />
+            <text x="0" y="5" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900">
+              طرح هزار روستا • توسعه و خوداتکایی ایران
+            </text>
+          </g>
+        </svg>
       </div>
     </div>
   );

@@ -66,6 +66,7 @@ export default function IranMap({
   onResetView,
 }: IranMapProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
@@ -391,17 +392,62 @@ export default function IranMap({
   }, [flyToCoords]);
 
   useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setIsFullscreen(active);
+      const map = mapRef.current;
+      if (map && containerRef.current?.isConnected) {
+        window.setTimeout(() => {
+          map.invalidateSize({ animate: false });
+          tileLayerRef.current?.redraw();
+        }, 120);
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
     const map = mapRef.current;
     if (!map || !containerRef.current?.isConnected) return;
-    const t = window.setTimeout(() => {
+    const t1 = window.setTimeout(() => {
+      try {
+        map.invalidateSize({ animate: false });
+        tileLayerRef.current?.redraw();
+      } catch {
+        // ignore
+      }
+    }, 80);
+    const t2 = window.setTimeout(() => {
       try {
         map.invalidateSize({ animate: false });
       } catch {
         // ignore
       }
-    }, 120);
-    return () => window.clearTimeout(t);
+    }, 300);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
   }, [isFullscreen]);
+
+  async function toggleFullscreen() {
+    if (typeof document !== "undefined" && wrapperRef.current) {
+      try {
+        if (!document.fullscreenElement && wrapperRef.current.requestFullscreen) {
+          await wrapperRef.current.requestFullscreen();
+          return;
+        }
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+          return;
+        }
+      } catch {
+        // Fallback to CSS fullscreen
+      }
+    }
+    setIsFullscreen((v) => !v);
+  }
 
   function handleInternalReset() {
     const map = mapRef.current;
@@ -420,17 +466,22 @@ export default function IranMap({
 
   return (
     <div
+      ref={wrapperRef}
       className={
         isFullscreen
-          ? "fixed inset-0 z-[1300] flex flex-col bg-slate-100 dark:bg-slate-900"
+          ? "fixed inset-0 z-[1300] h-screen w-screen bg-slate-100 dark:bg-slate-900"
           : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900"
       }
     >
-      <div ref={containerRef} className={`w-full ${isFullscreen ? "h-screen flex-1" : heightClass}`} />
+      <div
+        ref={containerRef}
+        className={isFullscreen ? "h-full w-full" : `w-full ${heightClass}`}
+        style={isFullscreen ? { width: "100vw", height: "100vh" } : undefined}
+      />
       <div className="absolute top-3 left-3 z-[450] flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setIsFullscreen((v) => !v)}
+          onClick={() => void toggleFullscreen()}
           className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-sky-50 hover:text-sky-700"
           title={isFullscreen ? "خروج از حالت تمام‌صفحه" : "نمایش تمام‌صفحه نقشه"}
         >
