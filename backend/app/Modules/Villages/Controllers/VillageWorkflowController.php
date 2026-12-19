@@ -665,40 +665,24 @@ class VillageWorkflowController extends Controller
 
     private function generateOptionalOpenAiSummary(Village $village, string $profileType, float $aiTotal, float $humanTotal, array $aiScores): ?string
     {
-        $apiKey = SystemSetting::getValue('openai_api_key');
-        if (empty($apiKey)) {
+        $client = app(\App\Support\OpenAiClientService::class);
+        if (! $client->isLiveConfigured()) {
             return null;
         }
 
-        try {
-            $model = SystemSetting::getValue('openai_model', 'gpt-4o-mini');
-            $prompt = sprintf(
-                "به زبان فارسی رسمی و در حداکثر ۳ جمله تحلیل ارزیابی %s روستای %s را بنویس. امتیاز هوش مصنوعی: %s از ۱۰۰، امتیاز کمربسته: %s از ۱۰۰.",
-                $profileType === 'general' ? 'شناسنامه عمومی' : 'شناسنامه خاص',
-                $this->sanitizePromptText($village->name),
-                $aiTotal,
-                $humanTotal
-            );
+        $prompt = sprintf(
+            "به زبان فارسی رسمی و در حداکثر ۳ جمله تحلیل ارزیابی %s روستای %s را بنویس. امتیاز هوش مصنوعی: %s از ۱۰۰، امتیاز کمربسته: %s از ۱۰۰.",
+            $profileType === 'general' ? 'شناسنامه عمومی' : 'شناسنامه خاص',
+            $this->sanitizePromptText($village->name),
+            $aiTotal,
+            $humanTotal
+        );
 
-            $response = Http::withToken($apiKey)
-                ->timeout(8)
-                ->post('https://api.openai.com/v1/chat/completions', [
-                    'model' => $model,
-                    'messages' => [
-                        ['role' => 'system', 'content' => 'تو تحلیلگر ارشد طرح هزار روستا هستی. فقط پاسخ کوتاه و دقیق فارسی بده.'],
-                        ['role' => 'user', 'content' => $prompt],
-                    ],
-                    'max_tokens' => 240,
-                    'temperature' => 0.3,
-                ]);
-
-            if ($response->successful()) {
-                return $response->json('choices.0.message.content');
-            }
-        } catch (\Throwable) {
-            // Fallback to deterministic summary
-        }
-
-        return null;
+        return $client->chat(
+            'تو تحلیلگر ارشد طرح هزار روستا هستی. فقط پاسخ کوتاه و دقیق فارسی بده.',
+            $prompt,
+            false,
+            260
+        );
     }
 }

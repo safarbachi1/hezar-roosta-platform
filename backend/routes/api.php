@@ -54,6 +54,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/portal-config', [SystemSettingsController::class, 'portalConfig']);
         Route::get('/registration-config', [SystemSettingsController::class, 'registrationConfig']);
         Route::get('/map', [PublicPortalController::class, 'map']);
+        Route::get('/heatmaps', [\App\Modules\GIS\Controllers\GisController::class, 'heatmaps']);
         Route::get('/geo-hierarchy', [PublicPortalController::class, 'geoHierarchy']);
         Route::get('/villages', [PublicPortalController::class, 'villages']);
         Route::get('/villages/{id}', [PublicPortalController::class, 'showVillage'])->whereNumber('id');
@@ -166,6 +167,7 @@ Route::prefix('v1')->group(function () {
         // GIS & Spatial
         Route::prefix('gis')->group(function () {
             Route::get('/layers', [GisController::class, 'layers']);
+            Route::get('/heatmaps', [GisController::class, 'heatmaps']);
             Route::get('/analytics/density', [GisController::class, 'density']);
             Route::get('/analytics/compare', [GisController::class, 'compare']);
         });

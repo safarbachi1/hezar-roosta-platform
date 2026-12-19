@@ -71,6 +71,10 @@ export default function DashboardPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [messages, setMessages] = useState<InternalMessage[]>([]);
   const [gisCollection, setGisCollection] = useState<GeoFeatureCollection | null>(null);
+  const [heatmaps, setHeatmaps] = useState<{
+    project_heatmap: Array<{ province_id?: number; province_name: string; lat: number; lng: number; count: number; active_count?: number; intensity: number }>;
+    ticket_heatmap: Array<{ province_id?: number; province_name: string; lat: number; lng: number; count: number; intensity: number }>;
+  }>({ project_heatmap: [], ticket_heatmap: [] });
   const [density, setDensity] = useState<GisDensityRow[]>([]);
   const [mapFlyCoords, setMapFlyCoords] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [invOpportunities, setInvOpportunities] = useState<InvestmentOpportunity[]>([]);
@@ -91,12 +95,16 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [dashRes, effRes, notifRes, msgRes, gisRes, denRes, invRes] = await Promise.all([
+      const [dashRes, effRes, notifRes, msgRes, gisRes, heatRes, denRes, invRes] = await Promise.all([
         apiFetch<DashboardData>("/reports/dashboard"),
         apiFetch<EffectivenessSummary>("/analytics/effectiveness-summary"),
         apiFetch<NotificationItem[]>("/notifications?per_page=6"),
         apiFetch<InternalMessage[]>("/messages?box=inbox&per_page=5"),
         apiFetch<GeoFeatureCollection>("/gis/layers"),
+        apiFetch<{
+          project_heatmap: Array<{ province_id?: number; province_name: string; lat: number; lng: number; count: number; active_count?: number; intensity: number }>;
+          ticket_heatmap: Array<{ province_id?: number; province_name: string; lat: number; lng: number; count: number; intensity: number }>;
+        }>("/gis/heatmaps").catch(() => ({ data: { project_heatmap: [], ticket_heatmap: [] } })),
         apiFetch<GisDensityRow[]>("/gis/analytics/density"),
         apiFetch<InvestmentOpportunity[]>("/investments").catch(() => ({ data: [] as InvestmentOpportunity[], meta: undefined })),
       ]);
@@ -105,6 +113,7 @@ export default function DashboardPage() {
       setNotifications(notifRes.data || []);
       setMessages(msgRes.data || []);
       setGisCollection(gisRes.data);
+      setHeatmaps(heatRes.data || { project_heatmap: [], ticket_heatmap: [] });
       setDensity(denRes.data || []);
       setInvOpportunities(invRes.data || []);
       setInvSummary((invRes.meta?.summary as typeof invSummary) || null);
@@ -373,6 +382,8 @@ export default function DashboardPage() {
                 zones={gisCollection.zones || []}
                 heightClass="h-[460px]"
                 flyToCoords={mapFlyCoords}
+                projectHeatmap={heatmaps.project_heatmap}
+                ticketHeatmap={heatmaps.ticket_heatmap}
                 showZones
               />
             ) : (

@@ -39,6 +39,16 @@ const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string; labe
   },
 };
 
+export interface HeatmapPoint {
+  province_id?: number;
+  province_name: string;
+  lat: number;
+  lng: number;
+  count: number;
+  active_count?: number;
+  intensity: number; // 0..1
+}
+
 export interface IranMapProps {
   features: GeoFeature[];
   zones?: GeoZoneFeature[];
@@ -48,6 +58,8 @@ export interface IranMapProps {
   showCompletedProjects?: boolean;
   showZones?: boolean;
   heatmapMode?: boolean;
+  projectHeatmap?: HeatmapPoint[];
+  ticketHeatmap?: HeatmapPoint[];
   colorByCompany?: boolean;
   mapStyle?: MapStyleMode;
   focusFeatureId?: string | null;
@@ -66,6 +78,8 @@ export default function IranMap({
   showCompletedProjects = true,
   showZones = true,
   heatmapMode = false,
+  projectHeatmap = [],
+  ticketHeatmap = [],
   colorByCompany = false,
   mapStyle = "osm",
   focusFeatureId = null,
@@ -76,12 +90,14 @@ export default function IranMap({
 }: IranMapProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [localStyle, setLocalStyle] = useState<MapStyleMode | null>(null);
+  const [thermalLayer, setThermalLayer] = useState<"none" | "projects" | "tickets">("none");
   const activeStyle: MapStyleMode = localStyle ?? mapStyle;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const zoneGroupRef = useRef<L.LayerGroup | null>(null);
+  const thermalGroupRef = useRef<L.LayerGroup | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const markerMapRef = useRef<Map<string, { layer: L.Layer; lat: number; lng: number }>>(new Map());
 
@@ -113,18 +129,21 @@ export default function IranMap({
     }).addTo(map);
 
     const zoneGroup = L.layerGroup().addTo(map);
+    const thermalGroup = L.layerGroup().addTo(map);
     const group = L.layerGroup().addTo(map);
     const markerMap = markerMapRef.current;
 
     mapRef.current = map;
     tileLayerRef.current = tile;
     zoneGroupRef.current = zoneGroup;
+    thermalGroupRef.current = thermalGroup;
     layerGroupRef.current = group;
 
     return () => {
       try {
         map.stop();
         zoneGroup.clearLayers();
+        thermalGroup.clearLayers();
         group.clearLayers();
         map.remove();
       } catch {
@@ -133,12 +152,59 @@ export default function IranMap({
       mapRef.current = null;
       tileLayerRef.current = null;
       zoneGroupRef.current = null;
+      thermalGroupRef.current = null;
       layerGroupRef.current = null;
       markerMap.clear();
     };
   }, []);
 
-  // Switch tile style without recreating map
+  // Render Thermal Heatmap Circle Layers (Red -> Orange -> Yellow -> Blue)
+  useEffect(() => {
+    const group = thermalGroupRef.current;
+    if (!group || !mapRef.current) return;
+    group.clearLayers();
+    if (thermalLayer === "none") return;
+
+    const points = thermalLayer === "projects" ? projectHeatmap : ticketHeatmap;
+    const getHeatColor = (intensity: number) => {
+      if (intensity >= 0.8) return "#ef4444"; // Red (highest)
+      if (intensity >= 0.55) return "#f97316"; // Orange
+      if (intensity >= 0.32) return "#eab308"; // Yellow
+      return "#2563eb"; // Blue (lowest)
+    };
+
+    points.forEach((pt) => {
+      if (!Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) return;
+      const color = getHeatColor(pt.intensity);
+      const baseRadius = 55000 + pt.intensity * 115000;
+
+      // Outer halo
+      L.circle([pt.lat, pt.lng], {
+        radius: baseRadius * 1.45,
+        color: "transparent",
+        fillColor: color,
+        fillOpacity: 0.16,
+      }).addTo(group);
+
+      // Core circle with tooltip
+      const label =
+        thermalLayer === "projects"
+          ? `استان ${pt.province_name}: ${formatFaNumber(pt.count)} طرح (${formatFaNumber(pt.active_count ?? 0)} فعال)`
+          : `استان ${pt.province_name}: ${formatFaNumber(pt.count)} گزارش و تیکت مردمی`;
+
+      L.circle([pt.lat, pt.lng], {
+        radius: baseRadius,
+        color,
+        weight: 1.5,
+        fillColor: color,
+        fillOpacity: 0.36,
+      })
+        .bindTooltip(`<div dir="rtl" style="font-weight:700;font-size:11px;">${label}</div>`, { sticky: true })
+        .addTo(group);
+    });
+  }, [thermalLayer, projectHeatmap, ticketHeatmap]);
+
+  // Keep internal activeStyle in sync not needed; switch tile style without recreating map
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !containerRef.current?.isConnected) return;
@@ -520,22 +586,56 @@ export default function IranMap({
         style={isFullscreen ? { width: "100vw", height: "100vh" } : undefined}
       />
 
-      {/* Top-Right Map Style Switcher (OSM / Satellite / Topo) */}
-      <div className="absolute top-3 right-3 z-[450] flex items-center gap-0.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-0.5 text-[10px] font-bold shadow-md backdrop-blur-md">
-        {(["osm", "satellite", "topo"] as MapStyleMode[]).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            onClick={() => setLocalStyle(mode)}
-            className={`rounded-lg px-2.5 py-1 transition ${
-              activeStyle === mode
-                ? "bg-emerald-700 text-white shadow-sm"
-                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {TILE_LAYERS[mode].label}
-          </button>
-        ))}
+      {/* Top-Right Map Style & Thermal Heatmap Switcher */}
+      <div className="absolute top-3 right-3 z-[450] flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-0.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-0.5 text-[10px] font-bold shadow-md backdrop-blur-md">
+          {(["osm", "satellite", "topo"] as MapStyleMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setLocalStyle(mode)}
+              className={`rounded-lg px-2.5 py-1 transition ${
+                activeStyle === mode
+                  ? "bg-emerald-700 text-white shadow-sm"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {TILE_LAYERS[mode].label}
+            </button>
+          ))}
+        </div>
+
+        {(projectHeatmap.length > 0 || ticketHeatmap.length > 0) && (
+          <div className="flex items-center gap-0.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-0.5 text-[10px] font-bold shadow-md backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setThermalLayer("none")}
+              className={`rounded-lg px-2 py-1 transition ${
+                thermalLayer === "none" ? "bg-slate-800 text-white" : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              عادی
+            </button>
+            <button
+              type="button"
+              onClick={() => setThermalLayer("projects")}
+              className={`rounded-lg px-2 py-1 transition ${
+                thermalLayer === "projects" ? "bg-rose-600 text-white" : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              حرارتی طرح‌ها
+            </button>
+            <button
+              type="button"
+              onClick={() => setThermalLayer("tickets")}
+              className={`rounded-lg px-2 py-1 transition ${
+                thermalLayer === "tickets" ? "bg-amber-600 text-white" : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+              }`}
+            >
+              حرارتی تیکت‌ها
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Top-Left Action Controls (No overlap with zoom control at bottomleft) */}
@@ -561,22 +661,44 @@ export default function IranMap({
       </div>
 
       {/* Compact Clean Legend (Raised above bottom-right attribution) */}
-      <div className="pointer-events-none absolute bottom-8 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-[#0f766e]" /> روستا
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-emerald-600" /> کشاورزی
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-amber-600" /> دامپروری
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-sky-600" /> شیلات
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-2 w-2 rounded-full bg-violet-600" /> گردشگری
-        </span>
+      <div className="pointer-events-none absolute bottom-8 right-3 z-[450] flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
+        {thermalLayer !== "none" ? (
+          <>
+            <span className="font-bold text-[var(--text-primary)]">
+              {thermalLayer === "projects" ? "شدت تراکم طرح‌ها:" : "شدت تیکت و گزارش مردمی:"}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> بیشترین
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-orange-500" /> زیاد
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-yellow-500" /> متوسط
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-600" /> کمترین
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[#0f766e]" /> روستا
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-emerald-600" /> کشاورزی
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-amber-600" /> دامپروری
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-sky-600" /> شیلات
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-violet-600" /> گردشگری
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

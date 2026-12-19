@@ -12,6 +12,7 @@ import {
   Coins,
   FileSpreadsheet,
   Globe,
+  GraduationCap,
   Headphones,
   KeyRound,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import {
   MapPin,
   Menu,
   Moon,
+  Presentation,
   Printer,
   Settings2,
   ShieldCheck,
@@ -245,9 +247,21 @@ export function AppShell({
         icon: FileSpreadsheet,
         items: [
           {
+            href: "/executive-report",
+            label: "گزارش ویژه بالاسری‌ها",
+            icon: Presentation,
+            visible: hasRole(["holding_admin", "holding_exec", "company_ceo", "evaluator"]),
+          },
+          {
             href: "/reports",
             label: "گزارش‌ها و خروجی Excel",
             icon: FileSpreadsheet,
+            visible: true,
+          },
+          {
+            href: "/training",
+            label: "مرکز آموزش نقش‌ها",
+            icon: GraduationCap,
             visible: true,
           },
           {

@@ -244,6 +244,79 @@ class GisController extends Controller
         ]);
     }
 
+    public function heatmaps(Request $request): JsonResponse
+    {
+        $provinces = Province::query()->get(['id', 'name', 'center_lat', 'center_lng']);
+        $projects = Project::query()->with('village:id,province_id')->get(['id', 'village_id', 'status']);
+        $feedbacks = \App\Modules\PublicPortal\Models\PublicFeedback::query()
+            ->with('village:id,province_id')
+            ->get(['id', 'village_id', 'status']);
+        $tickets = \App\Modules\Support\Models\Ticket::query()
+            ->with('village:id,province_id')
+            ->get(['id', 'village_id', 'status']);
+
+        $projectCounts = [];
+        $activeProjectCounts = [];
+        foreach ($projects as $p) {
+            $pid = $p->village?->province_id;
+            if (! $pid) continue;
+            $projectCounts[$pid] = ($projectCounts[$pid] ?? 0) + 1;
+            if (in_array($p->status, ['in_progress', 'approved', 'under_review'], true)) {
+                $activeProjectCounts[$pid] = ($activeProjectCounts[$pid] ?? 0) + 1;
+            }
+        }
+
+        $ticketCounts = [];
+        foreach ($feedbacks as $f) {
+            $pid = $f->village?->province_id;
+            if (! $pid) continue;
+            $ticketCounts[$pid] = ($ticketCounts[$pid] ?? 0) + 1;
+        }
+        foreach ($tickets as $t) {
+            $pid = $t->village?->province_id;
+            if (! $pid) continue;
+            $ticketCounts[$pid] = ($ticketCounts[$pid] ?? 0) + 1;
+        }
+
+        $maxProj = max(1, ! empty($projectCounts) ? max($projectCounts) : 1);
+        $maxTick = max(1, ! empty($ticketCounts) ? max($ticketCounts) : 1);
+
+        $projectPoints = [];
+        $ticketPoints = [];
+        foreach ($provinces as $prov) {
+            if (! $prov->center_lat || ! $prov->center_lng) continue;
+            $pCnt = $projectCounts[$prov->id] ?? 0;
+            $aCnt = $activeProjectCounts[$prov->id] ?? 0;
+            $tCnt = $ticketCounts[$prov->id] ?? 0;
+            if ($pCnt > 0) {
+                $projectPoints[] = [
+                    'province_id' => $prov->id,
+                    'province_name' => $prov->name,
+                    'lat' => (float) $prov->center_lat,
+                    'lng' => (float) $prov->center_lng,
+                    'count' => $pCnt,
+                    'active_count' => $aCnt,
+                    'intensity' => round($pCnt / $maxProj, 2),
+                ];
+            }
+            if ($tCnt > 0) {
+                $ticketPoints[] = [
+                    'province_id' => $prov->id,
+                    'province_name' => $prov->name,
+                    'lat' => (float) $prov->center_lat,
+                    'lng' => (float) $prov->center_lng,
+                    'count' => $tCnt,
+                    'intensity' => round($tCnt / $maxTick, 2),
+                ];
+            }
+        }
+
+        return ApiResponse::success([
+            'project_heatmap' => $projectPoints,
+            'ticket_heatmap' => $ticketPoints,
+        ]);
+    }
+
     private function provinceMetrics(int $provinceId, AbacScope $scope): array
     {
         $province = Province::findOrFail($provinceId);

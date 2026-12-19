@@ -450,26 +450,16 @@ class InvestmentOpportunityController extends Controller
         $summary = "فرصت سرمایه‌گذاری پیشنهادی هوش مصنوعی برای روستای {$safeName} در حوزه تخصصی با تکیه بر امتیاز ترکیبی {$village->composite_score}، وضعیت منابع آب ({$village->water_score}/100) و دسترسی به بازار ({$village->market_access}/100).";
         $description = $summary;
 
-        $apiKey = SystemSetting::getValue('openai_api_key');
-        if (! empty($apiKey)) {
-            try {
-                $model = SystemSetting::getValue('openai_model', 'gpt-4o-mini');
-                $res = Http::withToken($apiKey)
-                    ->timeout(8)
-                    ->post('https://api.openai.com/v1/chat/completions', [
-                        'model' => $model,
-                        'messages' => [
-                            ['role' => 'system', 'content' => 'تو تحلیلگر فرصت‌های سرمایه‌گذاری طرح هزار روستا هستی. فقط یک توضیح اجرایی حرفه‌ای و کوتاه (حداکثر ۴ جمله) به زبان فارسی تولید کن.'],
-                            ['role' => 'user', 'content' => "توضیح فرصت سرمایه‌گذاری برای روستای {$safeName} در حوزه {$sector} با امتیاز آب {$village->water_score} و زیرساخت {$village->infrastructure_score} بنویس."],
-                        ],
-                        'max_tokens' => 250,
-                        'temperature' => 0.3,
-                    ]);
-                if ($res->successful() && $res->json('choices.0.message.content')) {
-                    $description = $res->json('choices.0.message.content');
-                }
-            } catch (\Throwable) {
-                // fallback to deterministic draft
+        $client = app(\App\Support\OpenAiClientService::class);
+        if ($client->isLiveConfigured()) {
+            $aiText = $client->chat(
+                'تو تحلیلگر فرصت‌های سرمایه‌گذاری طرح هزار روستا هستی. فقط یک توضیح اجرایی حرفه‌ای و کوتاه (حداکثر ۴ جمله) به زبان فارسی تولید کن.',
+                "توضیح فرصت سرمایه‌گذاری برای روستای {$safeName} در حوزه {$sector} با امتیاز آب {$village->water_score} و زیرساخت {$village->infrastructure_score} بنویس.",
+                false,
+                280
+            );
+            if ($aiText) {
+                $description = $aiText;
             }
         }
 
