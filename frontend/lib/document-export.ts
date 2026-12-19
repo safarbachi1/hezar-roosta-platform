@@ -49,7 +49,7 @@ export function buildVillageComparisonHtml(data: VillageComparisonDocPayload): s
   <style>
     @page { size: A4; margin: 18mm; }
     body {
-      font-family: Tahoma, Vazirmatn, Arial, sans-serif;
+      font-family: "IRANSansFaNum", Tahoma, Arial, sans-serif;
       direction: rtl;
       text-align: right;
       color: #0f172a;

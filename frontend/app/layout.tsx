@@ -15,6 +15,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
+      <head>
+        <link rel="preload" href="/fonts/IRANSansWeb_FaNum.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/IRANSansWeb_FaNum_Medium.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/IRANSansWeb_FaNum_Bold.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-screen antialiased selection:bg-emerald-500/20 selection:text-emerald-900 dark:selection:text-emerald-200">
         <AuthProvider>{children}</AuthProvider>
       </body>
