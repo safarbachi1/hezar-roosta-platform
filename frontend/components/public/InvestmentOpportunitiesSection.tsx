@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   MapPin,
   MessageSquare,
@@ -82,6 +84,11 @@ export function InvestmentOpportunitiesSection({
   const [loading, setLoading] = useState(true);
   const [sectorFilter, setSectorFilter] = useState<string>("");
   const [selected, setSelected] = useState<InvestmentOpportunity | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollBy = (offset: number) => {
+    scrollRef.current?.scrollBy({ left: offset, behavior: "smooth" });
+  };
 
   // Inquiry form state
   const [inqType, setInqType] = useState<"register_interest" | "question" | "meeting_request">("register_interest");
@@ -170,38 +177,64 @@ export function InvestmentOpportunitiesSection({
             </p>
           </div>
 
-          {/* Clean Pill Filters */}
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "", label: "همه" },
-              { id: "agriculture", label: "کشاورزی" },
-              { id: "tourism", label: "گردشگری" },
-              { id: "livestock", label: "دامداری" },
-              { id: "fisheries", label: "شیلات" },
-            ].map((f) => (
+          {/* Clean Pill Filters + Carousel Arrows */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "", label: "همه" },
+                { id: "agriculture", label: "کشاورزی" },
+                { id: "tourism", label: "گردشگری" },
+                { id: "livestock", label: "دامداری" },
+                { id: "fisheries", label: "شیلات" },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setSectorFilter(f.id);
+                    scrollRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+                  }}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    sectorFilter === f.id
+                      ? "bg-emerald-700 text-white shadow-sm"
+                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/40"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 border-r border-[var(--border-color)] pr-2">
               <button
-                key={f.id}
                 type="button"
-                onClick={() => setSectorFilter(f.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  sectorFilter === f.id
-                    ? "bg-emerald-700 text-white shadow-sm"
-                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/40"
-                }`}
+                onClick={() => scrollBy(320)}
+                aria-label="اسکرول به راست"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition hover:border-emerald-400 hover:text-emerald-700"
               >
-                {f.label}
+                <ChevronRight className="h-4 w-4" />
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => scrollBy(-320)}
+                aria-label="اسکرول به چپ"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition hover:border-emerald-400 hover:text-emerald-700"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Minimal Chic Cards Grid */}
+        {/* Single-Row Horizontal Carousel (Fixed Height, Never Wraps Vertically) */}
         {loading ? (
           <div className="flex justify-center py-12">
             <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            ref={scrollRef}
+            className="flex items-stretch gap-4 overflow-x-auto pb-2 snap-x snap-mandatory"
+          >
             {opportunities.map((opp) => {
               const risk = RISK_LABELS[opp.risk_level] || RISK_LABELS.medium;
               const pct =
@@ -212,8 +245,9 @@ export function InvestmentOpportunitiesSection({
               return (
                 <article
                   key={opp.id}
-                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg"
+                  className="village-gradient-stroke group w-[278px] shrink-0 snap-start hover:-translate-y-0.5 sm:w-[292px]"
                 >
+                  <div className="village-gradient-stroke-inner flex h-full flex-col">
                   {/* Clean Image */}
                   <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
                     <img
@@ -298,6 +332,7 @@ export function InvestmentOpportunitiesSection({
                         </button>
                       </div>
                     </div>
+                  </div>
                   </div>
                 </article>
               );

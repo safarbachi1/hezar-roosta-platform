@@ -206,3 +206,44 @@ h1, h2, h3, h4 {
     break-inside: avoid;
   }
 }
+
+
+/* Minimal animated gradient stroke border for village cards */
+@keyframes villageStrokeFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.village-gradient-stroke {
+  padding: 1.5px;
+  border-radius: 1rem;
+  background: linear-gradient(
+    120deg,
+    rgba(16, 185, 129, 0.55),
+    rgba(14, 165, 233, 0.45),
+    rgba(245, 158, 11, 0.48),
+    rgba(16, 185, 129, 0.55)
+  );
+  background-size: 260% 260%;
+  animation: villageStrokeFlow 7s ease infinite;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.village-gradient-stroke:hover {
+  box-shadow: 0 10px 26px -8px rgba(16, 185, 129, 0.28);
+}
+
+.village-gradient-stroke-inner {
+  border-radius: calc(1rem - 1.5px);
+  background-color: var(--bg-surface);
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}

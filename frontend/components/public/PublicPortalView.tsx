@@ -1420,13 +1420,15 @@ export function PublicPortalView() {
                   flyToOnMap(`village-${vil.id}`);
                   void openVillageDossier(vil);
                 }}
-                className="flex w-56 shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-right shadow-xs transition hover:-translate-y-0.5 hover:border-teal-500"
+                className="village-gradient-stroke group w-56 shrink-0 text-right hover:-translate-y-0.5"
               >
-                <ProjectCoverArt sector={vil.primary_sector} villageName={vil.name} className="h-24 shrink-0" />
-                <div className="flex flex-1 flex-col justify-between p-3 text-xs">
-                  <div className="line-clamp-1 font-extrabold text-[var(--text-primary)]">روستای {vil.name}</div>
-                  <div className="mt-1 line-clamp-1 text-[11px] text-[var(--text-secondary)]">
-                    {vil.province_name} • امتیاز {formatFaNumber(vil.composite_score, 1)}
+                <div className="village-gradient-stroke-inner flex flex-col">
+                  <ProjectCoverArt sector={vil.primary_sector} villageName={vil.name} className="h-24 shrink-0" />
+                  <div className="flex flex-1 flex-col justify-between p-3 text-xs">
+                    <div className="line-clamp-1 font-extrabold text-[var(--text-primary)]">روستای {vil.name}</div>
+                    <div className="mt-1 line-clamp-1 text-[11px] text-[var(--text-secondary)]">
+                      {vil.province_name} • امتیاز {formatFaNumber(vil.composite_score, 1)}
+                    </div>
                   </div>
                 </div>
               </button>
