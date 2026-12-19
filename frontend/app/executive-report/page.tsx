@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
   Activity,
   Building2,
@@ -84,11 +85,16 @@ export default function ExecutiveReportPage() {
     if (hoveredNode === "kamarbasteh") {
       return (
         <div className="space-y-2.5 text-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-black text-purple-200">تفکیک استانی کمربسته‌ها و روستاهای تحت پوشش</span>
-            <span className="rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold">
-              {formatFaNumber(density.length)} استان فعال
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold">
+                {formatFaNumber(density.length)} استان فعال
+              </span>
+              <Link href="/kamarbasteh" className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black text-slate-950 hover:bg-amber-300">
+                مدیریت کمربسته‌ها ←
+              </Link>
+            </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             {density.map((d) => (

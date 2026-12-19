@@ -210,9 +210,23 @@ export function AppShell({
           },
           {
             href: "/admin?tab=users",
-            label: "کاربران، کمربسته‌ها و تفویض",
+            label: "کاربران و تفویض اختیار",
             icon: Users,
             visible: canSeeAdmin,
+          },
+          {
+            href: "/kamarbasteh",
+            label: "کمربسته‌ها و مناطق",
+            icon: MapPin,
+            visible: hasRole([
+              "holding_admin",
+              "holding_exec",
+              "company_ceo",
+              "company_pm",
+              "provincial_rep",
+              "village_lead",
+              "kamarbasteh",
+            ]),
           },
           {
             href: "/admin?tab=roles",

@@ -19,6 +19,7 @@ use App\Modules\Support\Controllers\InternalMessageController;
 use App\Modules\Support\Controllers\NotificationController;
 use App\Modules\Support\Controllers\TicketController;
 use App\Modules\Sync\Controllers\SyncController;
+use App\Modules\Villages\Controllers\KamarbastehController;
 use App\Modules\Villages\Controllers\ScoringCriterionController;
 use App\Modules\Villages\Controllers\VillageController;
 use App\Modules\Villages\Controllers\VillageWorkflowController;
@@ -106,6 +107,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/villages/scoring-criteria', [ScoringCriterionController::class, 'index']);
         Route::put('/villages/scoring-criteria', [ScoringCriterionController::class, 'update']);
         Route::get('/villages/workflow/summary', [VillageWorkflowController::class, 'summary']);
+        Route::get('/kamarbasteh/hierarchy', [KamarbastehController::class, 'hierarchy']);
         Route::get('/villages/company-indicators', [VillageWorkflowController::class, 'indicatorsIndex']);
         Route::post('/villages/company-indicators', [VillageWorkflowController::class, 'indicatorsStore']);
         Route::delete('/villages/company-indicators/{id}', [VillageWorkflowController::class, 'indicatorsDestroy'])->whereNumber('id');
