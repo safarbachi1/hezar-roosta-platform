@@ -660,8 +660,8 @@ export default function IranMap({
         </button>
       </div>
 
-      {/* Compact Clean Legend (Raised above bottom-right attribution) */}
-      <div className="pointer-events-none absolute bottom-8 right-3 z-[450] flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
+      {/* Compact Clean Legend (Raised above bottom-right attribution; explicit dark text for dark parent containers) */}
+      <div className="pointer-events-none absolute bottom-8 right-3 z-[450] flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[10px] font-bold text-slate-800 shadow-md backdrop-blur-md">
         {thermalLayer !== "none" ? (
           <>
             <span className="font-bold text-[var(--text-primary)]">

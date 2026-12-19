@@ -248,7 +248,7 @@ export function AppShell({
         items: [
           {
             href: "/executive-report",
-            label: "گزارش ویژه بالاسری‌ها",
+            label: "گزارش کلان",
             icon: Presentation,
             visible: hasRole(["holding_admin", "holding_exec", "company_ceo", "evaluator"]),
           },
