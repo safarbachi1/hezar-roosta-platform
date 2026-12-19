@@ -86,6 +86,10 @@ function AdminPageContent() {
   const [securitySummary, setSecuritySummary] = useState<SecuritySummary | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [auditActionFilter, setAuditActionFilter] = useState("");
+  const [auditStatusFilter, setAuditStatusFilter] = useState("");
+  const [auditEntityFilter, setAuditEntityFilter] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
+  const AUDIT_PAGE_SIZE = 30;
   const [chainIntegrity, setChainIntegrity] = useState<{
     valid: boolean;
     checked_records?: number;
@@ -503,11 +507,36 @@ function AdminPageContent() {
     return groups;
   }, []);
 
+  const auditEntityOptions = useMemo(() => {
+    const set = new Set<string>();
+    auditLogs.forEach((l) => {
+      if (l.entity_type) set.add(l.entity_type);
+    });
+    return Array.from(set).sort();
+  }, [auditLogs]);
+
   const filteredAuditLogs = useMemo(() => {
-    if (!auditActionFilter.trim()) return auditLogs;
     const q = auditActionFilter.trim().toLowerCase();
-    return auditLogs.filter((l) => l.action.toLowerCase().includes(q) || (l.user?.name || "").toLowerCase().includes(q));
-  }, [auditLogs, auditActionFilter]);
+    return auditLogs.filter((l) => {
+      if (q && !l.action.toLowerCase().includes(q) && !(l.user?.name || "").toLowerCase().includes(q) && !(l.ip_address || "").includes(q)) {
+        return false;
+      }
+      if (auditStatusFilter && String(l.status_code ?? "") !== auditStatusFilter) {
+        return false;
+      }
+      if (auditEntityFilter && (l.entity_type || "") !== auditEntityFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [auditLogs, auditActionFilter, auditStatusFilter, auditEntityFilter]);
+
+  const totalAuditPages = Math.max(1, Math.ceil(filteredAuditLogs.length / AUDIT_PAGE_SIZE));
+  const safeAuditPage = Math.min(auditPage, totalAuditPages);
+  const paginatedAuditLogs = useMemo(() => {
+    const start = (safeAuditPage - 1) * AUDIT_PAGE_SIZE;
+    return filteredAuditLogs.slice(start, start + AUDIT_PAGE_SIZE);
+  }, [filteredAuditLogs, safeAuditPage]);
 
   return (
     <AppShell
@@ -1192,10 +1221,57 @@ function AdminPageContent() {
                       <input
                         type="text"
                         value={auditActionFilter}
-                        onChange={(e) => setAuditActionFilter(e.target.value)}
-                        placeholder="فیلتر رویداد یا کاربر..."
+                        onChange={(e) => {
+                          setAuditActionFilter(e.target.value);
+                          setAuditPage(1);
+                        }}
+                        placeholder="جست‌وجوی رویداد، کاربر یا IP..."
                         className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs outline-none"
                       />
+                      <select
+                        value={auditEntityFilter}
+                        onChange={(e) => {
+                          setAuditEntityFilter(e.target.value);
+                          setAuditPage(1);
+                        }}
+                        className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs outline-none"
+                      >
+                        <option value="">همه موجودیت‌ها</option>
+                        {auditEntityOptions.map((ent) => (
+                          <option key={ent} value={ent}>
+                            {ent}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={auditStatusFilter}
+                        onChange={(e) => {
+                          setAuditStatusFilter(e.target.value);
+                          setAuditPage(1);
+                        }}
+                        className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs outline-none"
+                      >
+                        <option value="">همه کدها</option>
+                        <option value="200">200</option>
+                        <option value="201">201</option>
+                        <option value="401">401</option>
+                        <option value="403">403</option>
+                        <option value="422">422</option>
+                      </select>
+                      {(auditActionFilter || auditEntityFilter || auditStatusFilter) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuditActionFilter("");
+                            setAuditEntityFilter("");
+                            setAuditStatusFilter("");
+                            setAuditPage(1);
+                          }}
+                          className="rounded-xl border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+                        >
+                          پاک کردن فیلتر
+                        </button>
+                      )}
                       {chainIntegrity && (
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
@@ -1211,7 +1287,7 @@ function AdminPageContent() {
                     </div>
                   }
                 >
-                  <div className="max-h-[540px] overflow-auto">
+                  <div className="max-h-[480px] overflow-auto">
                     <table className="w-full text-right text-xs">
                       <thead className="sticky top-0 z-10 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                         <tr>
@@ -1226,7 +1302,7 @@ function AdminPageContent() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--border-color)]">
-                        {filteredAuditLogs.map((log) => (
+                        {paginatedAuditLogs.map((log) => (
                           <tr key={log.id}>
                             <td className="py-2 px-3 font-mono">{formatFaNumber(log.id)}</td>
                             <td className="py-2 px-3 font-mono font-bold text-sky-700 dark:text-sky-300">{log.action}</td>
@@ -1242,8 +1318,49 @@ function AdminPageContent() {
                             <td className="py-2 px-3">{formatFaDate(log.created_at, true)}</td>
                           </tr>
                         ))}
+                        {paginatedAuditLogs.length === 0 && (
+                          <tr>
+                            <td colSpan={8} className="py-8 text-center text-xs text-[var(--text-secondary)]">
+                              رویدادی با فیلتر انتخابی یافت نشد.
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-color)] pt-3 text-xs">
+                    <span className="text-[var(--text-secondary)]">
+                      نمایش{" "}
+                      <strong>
+                        {filteredAuditLogs.length === 0 ? "۰" : formatFaNumber((safeAuditPage - 1) * AUDIT_PAGE_SIZE + 1)}
+                      </strong>{" "}
+                      تا{" "}
+                      <strong>
+                        {formatFaNumber(Math.min(safeAuditPage * AUDIT_PAGE_SIZE, filteredAuditLogs.length))}
+                      </strong>{" "}
+                      از <strong>{formatFaNumber(filteredAuditLogs.length)}</strong> ردیف (حداکثر ۳۰ ردیف در هر صفحه)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={safeAuditPage <= 1}
+                        onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                        className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-1.5 font-bold transition hover:bg-[var(--bg-subtle)] disabled:opacity-40"
+                      >
+                        صفحه قبلی
+                      </button>
+                      <span className="rounded-lg bg-emerald-50 px-3 py-1.5 font-bold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                        صفحه {formatFaNumber(safeAuditPage)} از {formatFaNumber(totalAuditPages)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeAuditPage >= totalAuditPages}
+                        onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}
+                        className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-1.5 font-bold transition hover:bg-[var(--bg-subtle)] disabled:opacity-40"
+                      >
+                        صفحه بعدی
+                      </button>
+                    </div>
                   </div>
                 </Card>
               )}

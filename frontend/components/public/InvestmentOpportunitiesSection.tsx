@@ -3,8 +3,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   MapPin,
   MessageSquare,
@@ -13,6 +11,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
+import { CarouselOuterArrows } from "@/components/public/CarouselArrows";
 import { apiFetch, ApiError } from "@/lib/api";
 import { formatFaNumber, SECTOR_LABELS } from "@/lib/persian";
 import { InvestmentOpportunity, Sector } from "@/lib/types";
@@ -159,8 +158,12 @@ export function InvestmentOpportunitiesSection({
   return (
     <section
       id="investments-section"
-      className="scroll-mt-24 py-2"
+      className="group/carousel relative scroll-mt-24 py-2"
     >
+      <CarouselOuterArrows
+        onScrollRight={() => scrollBy(320)}
+        onScrollLeft={() => scrollBy(-320)}
+      />
       <div className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-sm sm:p-7">
         {/* Minimal Header */}
         <div className="mb-6 flex flex-col justify-between gap-4 border-b border-[var(--border-color)] pb-5 lg:flex-row lg:items-end">
@@ -177,51 +180,31 @@ export function InvestmentOpportunitiesSection({
             </p>
           </div>
 
-          {/* Clean Pill Filters + Carousel Arrows */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { id: "", label: "همه" },
-                { id: "agriculture", label: "کشاورزی" },
-                { id: "tourism", label: "گردشگری" },
-                { id: "livestock", label: "دامداری" },
-                { id: "fisheries", label: "شیلات" },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => {
-                    setSectorFilter(f.id);
-                    scrollRef.current?.scrollTo({ left: 0, behavior: "smooth" });
-                  }}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    sectorFilter === f.id
-                      ? "bg-emerald-700 text-white shadow-sm"
-                      : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/40"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1 border-r border-[var(--border-color)] pr-2">
+          {/* Clean Pill Filters */}
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: "", label: "همه" },
+              { id: "agriculture", label: "کشاورزی" },
+              { id: "tourism", label: "گردشگری" },
+              { id: "livestock", label: "دامداری" },
+              { id: "fisheries", label: "شیلات" },
+            ].map((f) => (
               <button
+                key={f.id}
                 type="button"
-                onClick={() => scrollBy(320)}
-                aria-label="اسکرول به راست"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition hover:border-emerald-400 hover:text-emerald-700"
+                onClick={() => {
+                  setSectorFilter(f.id);
+                  scrollRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  sectorFilter === f.id
+                    ? "bg-emerald-700 text-white shadow-sm"
+                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/40"
+                }`}
               >
-                <ChevronRight className="h-4 w-4" />
+                {f.label}
               </button>
-              <button
-                type="button"
-                onClick={() => scrollBy(-320)}
-                aria-label="اسکرول به چپ"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition hover:border-emerald-400 hover:text-emerald-700"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-            </div>
+            ))}
           </div>
         </div>
 

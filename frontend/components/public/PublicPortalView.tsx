@@ -66,6 +66,7 @@ import {
 } from "@/lib/types";
 import type { MapStyleMode } from "@/components/gis/IranMap";
 import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
+import { CarouselOuterArrows } from "@/components/public/CarouselArrows";
 import { CinematicIntro } from "@/components/public/CinematicIntro";
 import { InvestmentOpportunitiesSection } from "@/components/public/InvestmentOpportunitiesSection";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
@@ -1039,40 +1040,30 @@ export function PublicPortalView() {
       <main className="mx-auto max-w-7xl space-y-10 px-4 py-6 lg:px-6">
         <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
         {/* Horizontal Visual Showcase Carousel of Projects with Media & Video Gallery */}
-        <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-l from-amber-50/70 via-[var(--bg-surface)] to-emerald-50/50 p-5 shadow-md dark:from-amber-950/20 dark:via-[var(--bg-surface)] dark:to-emerald-950/20">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
-                <Camera className="h-3 w-3" /> ویترین میدانی و گالری تصویر و ویدئو
+        <section className="group/carousel relative">
+          <CarouselOuterArrows
+            onScrollRight={() => scrollCarousel("prev")}
+            onScrollLeft={() => scrollCarousel("next")}
+          />
+          <div className="rounded-3xl border border-amber-400/30 bg-gradient-to-l from-amber-50/70 via-[var(--bg-surface)] to-emerald-50/50 p-5 shadow-md dark:from-amber-950/20 dark:via-[var(--bg-surface)] dark:to-emerald-950/20">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                  <Camera className="h-3 w-3" /> ویترین میدانی و گالری تصویر و ویدئو
+                </span>
+                <h2 className="mt-1 text-base font-black text-[var(--text-primary)]">
+                  طرح‌های موفق و در حال اجرای هزار روستا ({formatFaNumber(filteredProjects.length)} طرح)
+                </h2>
+              </div>
+              <span className="hidden text-[11px] text-[var(--text-secondary)] md:inline">
+                برای جابه‌جایی از فلش‌های کنار کادر استفاده کنید
               </span>
-              <h2 className="mt-1 text-base font-black text-[var(--text-primary)]">
-                طرح‌های موفق و در حال اجرای هزار روستا ({formatFaNumber(filteredProjects.length)} طرح)
-              </h2>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => scrollCarousel("prev")}
-                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 hover:bg-[var(--bg-subtle)]"
-                aria-label="قبلی"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollCarousel("next")}
-                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 hover:bg-[var(--bg-subtle)]"
-                aria-label="بعدی"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
 
-          <div
-            ref={carouselRef}
-            onMouseEnter={() => setCarouselPaused(true)}
-            onMouseLeave={() => setCarouselPaused(false)}
+            <div
+              ref={carouselRef}
+              onMouseEnter={() => setCarouselPaused(true)}
+              onMouseLeave={() => setCarouselPaused(false)}
             className="flex min-h-[340px] items-stretch gap-4 overflow-x-auto pb-2 snap-x"
           >
             {filteredProjects.map((prj) => (
@@ -1123,6 +1114,7 @@ export function PublicPortalView() {
                 </div>
               </article>
             ))}
+          </div>
           </div>
         </section>
 
@@ -1401,7 +1393,11 @@ export function PublicPortalView() {
         </section>
 
         {/* Horizontal Strip: Selected Villages & Provinces */}
-        <section className="space-y-3">
+        <section className="group/carousel relative space-y-3">
+          <CarouselOuterArrows
+            onScrollRight={() => villagesStripRef.current?.scrollBy({ left: 280, behavior: "smooth" })}
+            onScrollLeft={() => villagesStripRef.current?.scrollBy({ left: -280, behavior: "smooth" })}
+          />
           <div className="flex items-center justify-between">
             <h2 className="text-base font-black text-[var(--text-primary)]">روستاهای منتخب و کانون‌های اجرایی ایران</h2>
             <span className="text-xs text-[var(--text-secondary)]">برای حرکت نقشه روی هر روستا کلیک کنید</span>
