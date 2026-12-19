@@ -936,15 +936,15 @@ export function PublicPortalView() {
       )}
 
       {/* Photorealistic Editorial Hero Banner */}
-      <section id="top" className="relative overflow-hidden bg-[#041f1a] pb-12 pt-10 text-white sm:pb-16 sm:pt-14">
-        {/* Real Background Image with High-Contrast Dark Emerald Veil */}
+      <section id="top" className="relative overflow-hidden bg-emerald-900 pb-12 pt-10 text-white sm:pb-16 sm:pt-14">
+        {/* Real Background Image with Brighter Balanced Emerald Veil */}
         <img
           src="/intro/village-real.jpg"
           alt="طرح هزار روستا"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-45"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-85"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#041f1a]/95 via-[#062d26]/82 to-[#041f1a]/70" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#041f1a] to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#0a3c32]/72 via-[#0f4f42]/50 to-[#0a3c32]/38" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0a3c32]/55 to-transparent" />
 
         <div className="relative mx-auto max-w-7xl space-y-8 px-4 lg:px-6">
           {loadError && (
@@ -1018,7 +1018,7 @@ export function PublicPortalView() {
                   return (
                     <div
                       key={st.label}
-                      className="flex flex-col justify-between bg-[#05231e]/80 p-5 transition hover:bg-[#07312a]/90"
+                      className="flex flex-col justify-between bg-[#0a3c32]/52 p-5 backdrop-blur-md transition hover:bg-[#0a3c32]/65"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-medium text-slate-300">{st.label}</span>

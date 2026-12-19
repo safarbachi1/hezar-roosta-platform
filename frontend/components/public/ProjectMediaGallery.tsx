@@ -92,6 +92,13 @@ const SECTOR_MEDIA: Record<Sector, MediaSlide[]> = {
   ],
 };
 
+const SECTOR_COVER_IMAGE: Record<Sector, string> = {
+  agriculture: "/intro/village-real.jpg",
+  livestock: "/intro/village-real.jpg",
+  fisheries: "/intro/iran-satellite.jpg",
+  tourism: "/intro/tehran-alborz.jpg",
+};
+
 export function ProjectCoverArt({
   sector,
   villageName,
@@ -101,24 +108,26 @@ export function ProjectCoverArt({
   villageName?: string | null;
   className?: string;
 }) {
-  const slide = SECTOR_MEDIA[sector]?.[0] || SECTOR_MEDIA.agriculture[0];
+  const imageSrc = SECTOR_COVER_IMAGE[sector] || "/intro/village-real.jpg";
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br ${slide.gradient} ${className}`}>
-      <svg className="absolute inset-0 h-full w-full opacity-20" viewBox="0 0 400 180" preserveAspectRatio="none">
-        <path d="M0 140 Q 90 95 190 125 T 400 90 L 400 180 L 0 180 Z" fill="#ffffff" />
-        <circle cx="330" cy="42" r="24" fill="#ffffff" opacity="0.45" />
-      </svg>
+    <div className={`relative overflow-hidden bg-slate-200 ${className}`}>
+      <img
+        src={imageSrc}
+        alt={villageName ? `روستای ${villageName}` : SECTOR_LABELS[sector] || sector}
+        className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/15 to-slate-950/35" />
       <div className="relative z-10 flex h-full flex-col justify-between p-3.5 text-white">
         <div className="flex items-center justify-between text-[10px] font-bold">
-          <span className="rounded-full bg-black/30 px-2.5 py-0.5 backdrop-blur-xs">
+          <span className="rounded-full bg-slate-950/55 px-2.5 py-0.5 backdrop-blur-xs">
             {SECTOR_LABELS[sector] || sector}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 backdrop-blur-xs">
+          <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/45 px-2 py-0.5 backdrop-blur-xs">
             <Camera className="h-3 w-3" /> گالری میدانی
           </span>
         </div>
         {villageName && (
-          <div className="text-xs font-extrabold drop-shadow-xs">روستای {villageName}</div>
+          <div className="text-xs font-extrabold drop-shadow-sm">روستای {villageName}</div>
         )}
       </div>
     </div>
