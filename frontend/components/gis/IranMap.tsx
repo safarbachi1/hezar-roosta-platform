@@ -94,17 +94,22 @@ export default function IranMap({
       minZoom: 4,
       maxZoom: 16,
       zoomControl: false,
+      attributionControl: false,
       zoomAnimation: false,
       fadeAnimation: false,
       markerZoomAnimation: false,
     });
 
     L.control.zoom({ position: "bottomleft" }).addTo(map);
+    L.control.attribution({ position: "bottomright", prefix: false }).addTo(map);
     map.fitBounds(IRAN_BOUNDS, { padding: [16, 16], animate: false });
 
     const tile = L.tileLayer(TILE_LAYERS.osm.url, {
       attribution: TILE_LAYERS.osm.attribution,
       maxZoom: 18,
+      keepBuffer: 6,
+      updateWhenIdle: false,
+      updateWhenZooming: true,
     }).addTo(map);
 
     const zoneGroup = L.layerGroup().addTo(map);
@@ -141,11 +146,15 @@ export default function IranMap({
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    tileLayerRef.current = L.tileLayer(cfg.url, {
+    const nextTile = L.tileLayer(cfg.url, {
       attribution: cfg.attribution,
       maxZoom: 18,
+      keepBuffer: 6,
+      updateWhenIdle: false,
+      updateWhenZooming: true,
     }).addTo(map);
-    tileLayerRef.current.bringToBack();
+    nextTile.bringToBack();
+    tileLayerRef.current = nextTile;
   }, [activeStyle]);
 
   // Render Province Regional Polygons
@@ -405,61 +414,79 @@ export default function IranMap({
     }
   }, [flyToCoords]);
 
+  // Auto-sync Leaflet size & tiles whenever the container resizes (fullscreen, sidebar, window)
   useEffect(() => {
-    const onFsChange = () => {
-      const active = Boolean(document.fullscreenElement);
-      setIsFullscreen(active);
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
       const map = mapRef.current;
-      if (map && containerRef.current?.isConnected) {
-        window.setTimeout(() => {
-          map.invalidateSize({ animate: false });
-          tileLayerRef.current?.redraw();
-        }, 120);
-      }
-    };
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
-  }, []);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !containerRef.current?.isConnected) return;
-    const t1 = window.setTimeout(() => {
+      if (!map || !el.isConnected) return;
       try {
-        map.invalidateSize({ animate: false });
+        map.invalidateSize({ animate: false, pan: false });
         tileLayerRef.current?.redraw();
       } catch {
         // ignore
       }
-    }, 80);
-    const t2 = window.setTimeout(() => {
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Lock body scroll & handle Escape in fullscreen, then refresh Leaflet size + tiles
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    if (isFullscreen) {
+      document.body.style.overflow = "hidden";
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    const map = mapRef.current;
+    const cfg = TILE_LAYERS[activeStyle] || TILE_LAYERS.osm;
+    const refreshMap = () => {
+      if (!map || !containerRef.current?.isConnected) return;
       try {
-        map.invalidateSize({ animate: false });
+        map.invalidateSize({ animate: false, pan: false });
+        if (tileLayerRef.current) {
+          map.removeLayer(tileLayerRef.current);
+        }
+        const fresh = L.tileLayer(cfg.url, {
+          attribution: cfg.attribution,
+          maxZoom: 18,
+          keepBuffer: 6,
+          updateWhenIdle: false,
+          updateWhenZooming: true,
+        }).addTo(map);
+        fresh.bringToBack();
+        tileLayerRef.current = fresh;
+        map.fitBounds(IRAN_BOUNDS, { padding: [24, 24], animate: false });
       } catch {
         // ignore
       }
-    }, 300);
+    };
+
+    const t1 = window.setTimeout(refreshMap, 80);
+    const t2 = window.setTimeout(() => {
+      try {
+        map?.invalidateSize({ animate: false, pan: false });
+      } catch {
+        // ignore
+      }
+    }, 320);
+
     return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, activeStyle]);
 
-  async function toggleFullscreen() {
-    if (typeof document !== "undefined" && wrapperRef.current) {
-      try {
-        if (!document.fullscreenElement && wrapperRef.current.requestFullscreen) {
-          await wrapperRef.current.requestFullscreen();
-          return;
-        }
-        if (document.fullscreenElement && document.exitFullscreen) {
-          await document.exitFullscreen();
-          return;
-        }
-      } catch {
-        // Fallback to CSS fullscreen
-      }
-    }
+  function toggleFullscreen() {
     setIsFullscreen((v) => !v);
   }
 
@@ -483,7 +510,7 @@ export default function IranMap({
       ref={wrapperRef}
       className={
         isFullscreen
-          ? "fixed inset-0 z-[1300] h-screen w-screen bg-slate-100 dark:bg-slate-900"
+          ? "fixed inset-0 z-[9999] h-screen w-screen bg-slate-100 dark:bg-slate-900"
           : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 shadow-inner dark:bg-slate-900"
       }
     >
@@ -533,8 +560,8 @@ export default function IranMap({
         </button>
       </div>
 
-      {/* Compact Clean Legend */}
-      <div className="pointer-events-none absolute bottom-3 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
+      {/* Compact Clean Legend (Raised above bottom-right attribution) */}
+      <div className="pointer-events-none absolute bottom-8 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-2 rounded-full bg-[#0f766e]" /> روستا
         </span>
