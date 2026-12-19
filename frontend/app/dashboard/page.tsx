@@ -72,6 +72,7 @@ export default function DashboardPage() {
   const [messages, setMessages] = useState<InternalMessage[]>([]);
   const [gisCollection, setGisCollection] = useState<GeoFeatureCollection | null>(null);
   const [density, setDensity] = useState<GisDensityRow[]>([]);
+  const [mapFlyCoords, setMapFlyCoords] = useState<{ lat: number; lng: number; zoom?: number } | null>(null);
   const [invOpportunities, setInvOpportunities] = useState<InvestmentOpportunity[]>([]);
   const [invSummary, setInvSummary] = useState<{
     total_opportunities: number;
@@ -353,12 +354,13 @@ export default function DashboardPage() {
         </div>
       </Card>
 
-      {/* Live Mini GIS Map + Provincial Leaderboard */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+      {/* Live Mini GIS Map + Provincial Leaderboard (Equal Height) */}
+      <div className="grid items-stretch gap-6 lg:grid-cols-12">
+        <div className="flex flex-col lg:col-span-8">
           <Card
+            className="flex h-full flex-col"
             title="نمای زنده جغرافیایی عملیات (GIS)"
-            subtitle="پهنه‌های استانی و موقعیت طرح‌های در محدوده مجاز شما"
+            subtitle="پهنه‌های استانی، نقشه ماهواره‌ای و موقعیت طرح‌های در محدوده مجاز شما"
             action={
               <Link href="/gis" className="text-xs font-bold text-sky-700 hover:underline dark:text-sky-400">
                 ورود به نقشه تمام‌صفحه
@@ -369,41 +371,58 @@ export default function DashboardPage() {
               <IranMap
                 features={gisCollection.features || []}
                 zones={gisCollection.zones || []}
-                heightClass="h-[320px]"
+                heightClass="h-[460px]"
+                flyToCoords={mapFlyCoords}
                 showZones
               />
             ) : (
-              <div className="flex h-[320px] items-center justify-center text-xs text-[var(--text-secondary)]">
+              <div className="flex h-[460px] items-center justify-center text-xs text-[var(--text-secondary)]">
                 در حال بارگذاری نقشه...
               </div>
             )}
           </Card>
         </div>
 
-        <div className="lg:col-span-5">
+        <div className="flex flex-col lg:col-span-4">
           <Card
+            className="flex h-full flex-col"
             title="عملکرد استان‌ها و امتیاز روستاها"
-            subtitle="تعداد طرح‌ها و میانگین امتیاز ترکیبی روستاهای استان"
+            subtitle="برای تمرکز نقشه، روی هر استان کلیک کنید"
           >
-            <div className="space-y-2.5">
-              {density.slice(0, 6).map((row) => (
-                <div
+            <div className="max-h-[460px] space-y-2.5 overflow-y-auto pl-1">
+              {density.map((row) => (
+                <button
                   key={row.province_id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs"
+                  type="button"
+                  onClick={() => {
+                    if (row.center_lat && row.center_lng) {
+                      setMapFlyCoords({ lat: Number(row.center_lat), lng: Number(row.center_lng), zoom: 7 });
+                    }
+                  }}
+                  className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-right text-xs transition hover:border-emerald-400 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20"
                 >
-                  <div>
+                  <div className="flex items-center justify-between gap-2">
                     <div className="font-extrabold text-[var(--text-primary)]">استان {row.province_name}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {formatFaNumber(row.villages_count)} روستا • میانگین امتیاز:{" "}
+                    <span className="shrink-0 rounded-lg bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+                      {formatFaNumber(row.projects_count)} طرح
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                    <span>{formatFaNumber(row.villages_count)} روستا</span>
+                    <span>
+                      امتیاز:{" "}
                       <strong className="text-emerald-700 dark:text-emerald-400">
                         {formatFaNumber(row.avg_composite_score, 1)}
                       </strong>
-                    </div>
+                    </span>
                   </div>
-                  <span className="rounded-xl bg-sky-50 px-2.5 py-1 font-bold text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
-                    {formatFaNumber(row.projects_count)} طرح
-                  </span>
-                </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all"
+                      style={{ width: `${Math.min(100, Math.max(0, Number(row.avg_composite_score || 0)))}%` }}
+                    />
+                  </div>
+                </button>
               ))}
             </div>
           </Card>

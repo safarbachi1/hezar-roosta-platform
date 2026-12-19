@@ -17,16 +17,25 @@ import {
 
 const COMPANY_COLORS = ["#059669", "#d97706", "#0284c7", "#7c3aed", "#db2777"];
 
-export type MapStyleMode = "osm" | "topo";
+export type MapStyleMode = "osm" | "satellite" | "topo";
 
-const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string }> = {
+const IRAN_BOUNDS = L.latLngBounds([25.0, 44.0], [39.8, 63.3]);
+
+const TILE_LAYERS: Record<MapStyleMode, { url: string; attribution: string; label: string }> = {
   osm: {
     url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenStreetMap contributors",
+    attribution: "&copy; OpenStreetMap",
+    label: "نقشه",
+  },
+  satellite: {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attribution: "&copy; Esri Satellite",
+    label: "ماهواره‌ای",
   },
   topo: {
     url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; OpenTopoMap (CC-BY-SA)",
+    attribution: "&copy; OpenTopoMap",
+    label: "توپوگرافی",
   },
 };
 
@@ -66,6 +75,8 @@ export default function IranMap({
   onResetView,
 }: IranMapProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [localStyle, setLocalStyle] = useState<MapStyleMode | null>(null);
+  const activeStyle: MapStyleMode = localStyle ?? mapStyle;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -81,12 +92,15 @@ export default function IranMap({
       center: [32.4279, 53.688],
       zoom: 5,
       minZoom: 4,
-      maxZoom: 15,
-      zoomControl: true,
+      maxZoom: 16,
+      zoomControl: false,
       zoomAnimation: false,
       fadeAnimation: false,
       markerZoomAnimation: false,
     });
+
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
+    map.fitBounds(IRAN_BOUNDS, { padding: [16, 16], animate: false });
 
     const tile = L.tileLayer(TILE_LAYERS.osm.url, {
       attribution: TILE_LAYERS.osm.attribution,
@@ -123,7 +137,7 @@ export default function IranMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !containerRef.current?.isConnected) return;
-    const cfg = TILE_LAYERS[mapStyle] || TILE_LAYERS.osm;
+    const cfg = TILE_LAYERS[activeStyle] || TILE_LAYERS.osm;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
@@ -132,7 +146,7 @@ export default function IranMap({
       maxZoom: 18,
     }).addTo(map);
     tileLayerRef.current.bringToBack();
-  }, [mapStyle]);
+  }, [activeStyle]);
 
   // Render Province Regional Polygons
   useEffect(() => {
@@ -454,7 +468,7 @@ export default function IranMap({
     if (map && containerRef.current?.isConnected) {
       try {
         map.closePopup();
-        map.flyTo([32.4279, 53.688], 5, { duration: 0.7 });
+        map.fitBounds(IRAN_BOUNDS, { padding: [16, 16], animate: true });
       } catch {
         // ignore
       }
@@ -470,7 +484,7 @@ export default function IranMap({
       className={
         isFullscreen
           ? "fixed inset-0 z-[1300] h-screen w-screen bg-slate-100 dark:bg-slate-900"
-          : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 dark:bg-slate-900"
+          : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 shadow-inner dark:bg-slate-900"
       }
     >
       <div
@@ -478,41 +492,63 @@ export default function IranMap({
         className={isFullscreen ? "h-full w-full" : `w-full ${heightClass}`}
         style={isFullscreen ? { width: "100vw", height: "100vh" } : undefined}
       />
+
+      {/* Top-Right Map Style Switcher (OSM / Satellite / Topo) */}
+      <div className="absolute top-3 right-3 z-[450] flex items-center gap-0.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-0.5 text-[10px] font-bold shadow-md backdrop-blur-md">
+        {(["osm", "satellite", "topo"] as MapStyleMode[]).map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setLocalStyle(mode)}
+            className={`rounded-lg px-2.5 py-1 transition ${
+              activeStyle === mode
+                ? "bg-emerald-700 text-white shadow-sm"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {TILE_LAYERS[mode].label}
+          </button>
+        ))}
+      </div>
+
+      {/* Top-Left Action Controls (No overlap with zoom control at bottomleft) */}
       <div className="absolute top-3 left-3 z-[450] flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => void toggleFullscreen()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-sky-50 hover:text-sky-700"
+          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-md transition hover:bg-sky-50 hover:text-sky-700"
           title={isFullscreen ? "خروج از حالت تمام‌صفحه" : "نمایش تمام‌صفحه نقشه"}
         >
           {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          {isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+          {isFullscreen ? "خروج" : "تمام‌صفحه"}
         </button>
         <button
           type="button"
           onClick={handleInternalReset}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-xs transition hover:bg-emerald-50 hover:text-emerald-700"
+          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-2.5 py-1.5 text-[11px] font-bold text-[var(--text-primary)] shadow-md backdrop-blur-md transition hover:bg-emerald-50 hover:text-emerald-700"
           title="بازنشانی نمای نقشه به کل ایران"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          بازنشانی نقشه
+          بازنشانی
         </button>
       </div>
-      <div className="pointer-events-none absolute bottom-7 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#0f766e]" /> روستا
+
+      {/* Compact Clean Legend */}
+      <div className="pointer-events-none absolute bottom-3 right-3 z-[450] flex flex-wrap gap-2 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)]/92 px-2.5 py-1.5 text-[10px] font-semibold shadow-sm backdrop-blur-md">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-[#0f766e]" /> روستا
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" /> کشاورزی / تکمیل‌شده
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-emerald-600" /> کشاورزی
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-600" /> دامپروری
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-amber-600" /> دامپروری
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-sky-600 animate-pulse" /> شیلات / فعال
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-sky-600" /> شیلات
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-violet-600" /> گردشگری
+        <span className="inline-flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-violet-600" /> گردشگری
         </span>
       </div>
     </div>
