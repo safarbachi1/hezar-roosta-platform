@@ -252,8 +252,8 @@ class GisController extends Controller
             ->with('village:id,province_id')
             ->get(['id', 'village_id', 'status']);
         $tickets = \App\Modules\Support\Models\Ticket::query()
-            ->with('village:id,province_id')
-            ->get(['id', 'village_id', 'status']);
+            ->with('project.village:id,province_id')
+            ->get(['id', 'province_id', 'project_id', 'status']);
 
         $projectCounts = [];
         $activeProjectCounts = [];
@@ -273,7 +273,7 @@ class GisController extends Controller
             $ticketCounts[$pid] = ($ticketCounts[$pid] ?? 0) + 1;
         }
         foreach ($tickets as $t) {
-            $pid = $t->village?->province_id;
+            $pid = $t->province_id ?? $t->project?->village?->province_id;
             if (! $pid) continue;
             $ticketCounts[$pid] = ($ticketCounts[$pid] ?? 0) + 1;
         }
