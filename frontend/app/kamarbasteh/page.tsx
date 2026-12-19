@@ -360,27 +360,64 @@ export default function KamarbastehPage() {
             </div>
           </div>
 
-          {/* Thermal Heatmap for Kamarbasteh Regions (Projects & Progress) */}
-          <Card
-            title="نقشه حرارتی مناطق تحت پوشش کمربسته‌ها (تعداد طرح‌ها و درصد پیشرفت)"
-            subtitle="از دکمه‌های بالای نقشه برای جابه‌جایی بین «حرارتی طرح‌ها» (قرمز = بیشترین) و «حرارتی تیکت‌ها / پیشرفت» استفاده کنید"
-          >
-            {gisCollection && (
-              <IranMap
-                features={gisCollection.features || []}
-                zones={gisCollection.zones || []}
-                projectHeatmap={data.heatmap_projects}
-                ticketHeatmap={data.heatmap_progress}
-                flyToCoords={mapFlyCoords}
-                heightClass="h-[440px]"
-                showZones
-              />
-            )}
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
-              <Activity className="h-3.5 w-3.5 text-emerald-600" />
-              داده‌های نقشه حرارتی مستقیماً از انتساب روستاها و طرح‌های ثبت‌شده در مناطق کمربسته‌ها محاسبه می‌شوند.
+          {/* Thermal Heatmap + Progress Bar Chart (Both Map & Chart for Covered Regions) */}
+          <div className="grid items-stretch gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <Card
+                className="flex h-full flex-col"
+                title="نقشه حرارتی مناطق تحت پوشش کمربسته‌ها"
+                subtitle="دکمه‌های بالای نقشه: عادی / حرارتی طرح‌ها / حرارتی تیکت‌ها / حذف پهنه‌بندی"
+              >
+                {gisCollection && (
+                  <IranMap
+                    features={gisCollection.features || []}
+                    zones={gisCollection.zones || []}
+                    projectHeatmap={data.heatmap_projects}
+                    ticketHeatmap={data.heatmap_progress}
+                    flyToCoords={mapFlyCoords}
+                    heightClass="h-[420px]"
+                    showZones
+                  />
+                )}
+              </Card>
             </div>
-          </Card>
+
+            <div className="lg:col-span-5">
+              <Card
+                className="flex h-full flex-col"
+                title="نمودار پیشرفت و تعداد طرح مناطق"
+                subtitle="مقایسه درصدی پیشرفت و تعداد طرح استان‌های تحت پوشش"
+              >
+                <div className="max-h-[420px] space-y-3 overflow-y-auto pl-1 text-xs">
+                  {data.provinces.map((prov) => (
+                    <div
+                      key={prov.province_id}
+                      className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3"
+                    >
+                      <div className="flex items-center justify-between font-bold">
+                        <span>استان {prov.province_name}</span>
+                        <span className="text-emerald-700 tabular-nums">{formatFaNumber(prov.avg_progress_pct, 1)}٪ پیشرفت</span>
+                      </div>
+                      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-600 transition-all duration-500"
+                          style={{ width: `${Math.min(100, prov.avg_progress_pct)}%` }}
+                        />
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                        <span>{formatFaNumber(prov.kamarbasteh_count)} کمربسته • {formatFaNumber(prov.villages_count)} روستا</span>
+                        <span className="font-bold text-sky-700">{formatFaNumber(prov.projects_count)} طرح</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                  <Activity className="h-3.5 w-3.5 text-emerald-600" />
+                  محدوده تحت پوشش به‌صورت زنده هم در چارت و هم روی نقشه نمایش داده می‌شود.
+                </div>
+              </Card>
+            </div>
+          </div>
         </div>
       )}
     </AppShell>

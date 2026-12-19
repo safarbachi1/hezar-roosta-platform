@@ -46,7 +46,7 @@ class KamarbastehController extends Controller
         // Also gather all active kamarbasteh users for counts
         $allKamarbastehUsers = User::query()
             ->where('is_active', true)
-            ->whereHas('roleAssignments.role', fn ($q) => $q->whereIn('slug', ['village_lead', 'kamarbasteh']))
+            ->whereHas('roleAssignments.role', fn ($q) => $q->whereIn('name', ['village_lead', 'kamarbasteh']))
             ->get(['id', 'name', 'email', 'phone'])
             ->keyBy('id');
 

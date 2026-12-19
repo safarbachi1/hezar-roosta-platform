@@ -50,7 +50,7 @@ class VillageWorkflowController extends Controller
 
         $kamarbastehs = User::query()
             ->where('is_active', true)
-            ->whereHas('roleAssignments.role', fn ($q) => $q->whereIn('slug', ['village_lead', 'kamarbasteh', 'expert', 'provincial_rep']))
+            ->whereHas('roleAssignments.role', fn ($q) => $q->whereIn('name', ['village_lead', 'kamarbasteh', 'expert', 'provincial_rep']))
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
 

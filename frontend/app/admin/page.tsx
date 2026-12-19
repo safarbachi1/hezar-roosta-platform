@@ -133,7 +133,8 @@ function AdminPageContent() {
   const [assignRole, setAssignRole] = useState("village_lead");
   const [assignCompanyId, setAssignCompanyId] = useState("");
   const [assignProvinceId, setAssignProvinceId] = useState("");
-  const [assignVillageId, setAssignVillageId] = useState("");
+  const [assignCountyFilter, setAssignCountyFilter] = useState("");
+  const [assignVillageIds, setAssignVillageIds] = useState<number[]>([]);
   const [assignProjectId, setAssignProjectId] = useState("");
   const [assignValidFrom, setAssignValidFrom] = useState("");
   const [assignValidUntil, setAssignValidUntil] = useState("");
@@ -414,7 +415,8 @@ function AdminPageContent() {
               role: assignRole,
               company_id: assignCompanyId ? Number(assignCompanyId) : null,
               province_id: assignProvinceId ? Number(assignProvinceId) : null,
-              village_id: assignVillageId ? Number(assignVillageId) : null,
+              village_id: assignVillageIds.length === 1 ? assignVillageIds[0] : null,
+              village_ids: assignVillageIds.length > 0 ? assignVillageIds : undefined,
               project_id: assignProjectId ? Number(assignProjectId) : null,
               valid_from: assignValidFrom || null,
               valid_until: assignValidUntil || null,
@@ -966,7 +968,11 @@ function AdminPageContent() {
                                   setAssignRole(currentRole);
                                   setAssignCompanyId(firstActive?.company_id ? String(firstActive.company_id) : "");
                                   setAssignProvinceId(firstActive?.province_id ? String(firstActive.province_id) : "");
-                                  setAssignVillageId(firstActive?.village_id ? String(firstActive.village_id) : "");
+                                  setAssignCountyFilter("");
+                                  const existingVIds = (u.role_assignments || [])
+                                    .filter((a) => a.is_active && a.village_id)
+                                    .map((a) => Number(a.village_id));
+                                  setAssignVillageIds(Array.from(new Set(existingVIds)));
                                   setAssignProjectId(firstActive?.project_id ? String(firstActive.project_id) : "");
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-color)] px-2.5 py-1 text-[11px] font-bold hover:bg-[var(--bg-subtle)]"
@@ -1524,7 +1530,10 @@ function AdminPageContent() {
               <label className="mb-1 block font-semibold">استان محدوده (اختیاری)</label>
               <select
                 value={assignProvinceId}
-                onChange={(e) => setAssignProvinceId(e.target.value)}
+                onChange={(e) => {
+                  setAssignProvinceId(e.target.value);
+                  setAssignCountyFilter("");
+                }}
                 className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
               >
                 <option value="">کل کشور</option>
@@ -1537,38 +1546,125 @@ function AdminPageContent() {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-semibold">روستای هدف (مخصوص کمربسته / راهبر روستا)</label>
-              <select
-                value={assignVillageId}
-                onChange={(e) => setAssignVillageId(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
-              >
-                <option value="">همه روستاهای محدوده</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name} ({v.province?.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">پروژه مشخص (اختیاری برای مجری/ناظر)</label>
-              <select
-                value={assignProjectId}
-                onChange={(e) => setAssignProjectId(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2"
-              >
-                <option value="">همه پروژه‌های محدوده</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          {(() => {
+            const provVillages = assignProvinceId
+              ? villages.filter((v) => String(v.province_id) === assignProvinceId)
+              : villages;
+            const countyOptions = Array.from(
+              new Set(provVillages.map((v) => v.county?.name || "بخش مرکزی"))
+            ).sort();
+            const filteredVillages = assignCountyFilter
+              ? provVillages.filter((v) => (v.county?.name || "بخش مرکزی") === assignCountyFilter)
+              : provVillages;
+            const allChecked =
+              filteredVillages.length > 0 && filteredVillages.every((v) => assignVillageIds.includes(v.id));
+
+            return (
+              <div className="space-y-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-semibold">شهرستان / منطقه (فیلتر آبشاری)</label>
+                    <select
+                      value={assignCountyFilter}
+                      onChange={(e) => setAssignCountyFilter(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2"
+                    >
+                      <option value="">همه شهرستان‌های استان انتخاب‌شده</option>
+                      {countyOptions.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold">پروژه مشخص (اختیاری برای مجری/ناظر)</label>
+                    <select
+                      value={assignProjectId}
+                      onChange={(e) => setAssignProjectId(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 py-2"
+                    >
+                      <option value="">همه پروژه‌های محدوده</option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="font-semibold">
+                      روستاهای تحت پوشش کمربسته — چندانتخابی ({formatFaNumber(assignVillageIds.length)} مورد انتخاب‌شده)
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (allChecked) {
+                            const remIds = new Set(filteredVillages.map((v) => v.id));
+                            setAssignVillageIds((prev) => prev.filter((id) => !remIds.has(id)));
+                          } else {
+                            setAssignVillageIds((prev) => Array.from(new Set([...prev, ...filteredVillages.map((v) => v.id)])));
+                          }
+                        }}
+                        className="text-[11px] font-bold text-emerald-700 hover:underline"
+                      >
+                        {allChecked ? "لغو انتخاب این لیست" : "انتخاب همه این منطقه"}
+                      </button>
+                      {assignVillageIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAssignVillageIds([])}
+                          className="text-[11px] font-bold text-rose-600 hover:underline"
+                        >
+                          پاک کردن همه
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-2 sm:grid-cols-2">
+                    {filteredVillages.map((v) => {
+                      const checked = assignVillageIds.includes(v.id);
+                      return (
+                        <label
+                          key={v.id}
+                          className={`flex cursor-pointer items-center justify-between rounded-lg border px-2.5 py-1.5 transition ${
+                            checked
+                              ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30"
+                              : "border-transparent hover:bg-[var(--bg-subtle)]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setAssignVillageIds((prev) =>
+                                  e.target.checked ? [...prev, v.id] : prev.filter((id) => id !== v.id)
+                                )
+                              }
+                            />
+                            <span className="font-bold text-[var(--text-primary)]">{v.name}</span>
+                          </div>
+                          <span className="text-[10px] text-[var(--text-secondary)]">
+                            {v.county?.name || v.province?.name}
+                          </span>
+                        </label>
+                      );
+                    })}
+                    {filteredVillages.length === 0 && (
+                      <div className="col-span-2 py-4 text-center text-[11px] text-[var(--text-secondary)]">
+                        روستایی در این استان/شهرستان یافت نشد.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>

@@ -91,6 +91,7 @@ export default function IranMap({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [localStyle, setLocalStyle] = useState<MapStyleMode | null>(null);
   const [thermalLayer, setThermalLayer] = useState<"none" | "projects" | "tickets">("none");
+  const [localShowZones, setLocalShowZones] = useState<boolean>(showZones);
   const activeStyle: MapStyleMode = localStyle ?? mapStyle;
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -230,7 +231,7 @@ export default function IranMap({
     if (!map || !zoneGroup || !containerRef.current?.isConnected) return;
 
     zoneGroup.clearLayers();
-    if (!showZones || zones.length === 0) return;
+    if (!localShowZones || zones.length === 0) return;
 
     zones.forEach((z) => {
       const ring = z.geometry?.coordinates?.[0];
@@ -268,7 +269,7 @@ export default function IranMap({
 
       poly.addTo(zoneGroup);
     });
-  }, [zones, showZones, onSelectZone]);
+  }, [zones, localShowZones, onSelectZone]);
 
   // Render Village & Project Markers
   useEffect(() => {
@@ -635,6 +636,21 @@ export default function IranMap({
               حرارتی تیکت‌ها
             </button>
           </div>
+        )}
+
+        {zones.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setLocalShowZones((v) => !v)}
+            className={`rounded-xl border px-2.5 py-1.5 text-[10px] font-bold shadow-md backdrop-blur-md transition ${
+              localShowZones
+                ? "border-teal-600 bg-teal-600 text-white"
+                : "border-[var(--border-color)] bg-[var(--bg-surface)]/95 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+            }`}
+            title={localShowZones ? "مخفی کردن خطوط پهنه‌بندی استان‌ها" : "نمایش پهنه‌بندی استان‌ها"}
+          >
+            {localShowZones ? "حذف پهنه‌بندی" : "نمایش پهنه‌بندی"}
+          </button>
         )}
       </div>
 

@@ -17,7 +17,7 @@ class VillageWorkflowSeeder extends Seeder
     {
         $companies = Organization::query()->where('type', 'company')->get()->keyBy('sector');
         $kamarbasteh = User::query()
-            ->whereHas('roleAssignments.role', fn ($q) => $q->where('slug', 'village_lead'))
+            ->whereHas('roleAssignments.role', fn ($q) => $q->where('name', 'village_lead'))
             ->first()
             ?? User::first();
         $admin = User::query()->where('email', 'admin@hezarroosta.ir')->first() ?? User::first();

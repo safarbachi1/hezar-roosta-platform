@@ -325,6 +325,8 @@ class IamController extends Controller
             'assignments.*.company_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'assignments.*.province_id' => ['nullable', 'integer', 'exists:provinces,id'],
             'assignments.*.village_id' => ['nullable', 'integer', 'exists:villages,id'],
+            'assignments.*.village_ids' => ['nullable', 'array'],
+            'assignments.*.village_ids.*' => ['integer', 'exists:villages,id'],
             'assignments.*.project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'assignments.*.delegated_by' => ['nullable', 'integer', 'exists:users,id'],
             'assignments.*.delegation_reason' => ['nullable', 'string', 'max:255'],
@@ -347,22 +349,56 @@ class IamController extends Controller
         $targetUser->roleAssignments()->update(['is_active' => false]);
 
         $created = [];
+        $kamarVillageIds = [];
         foreach ($validated['assignments'] as $item) {
             $role = Role::where('name', $item['role'])->firstOrFail();
-            $created[] = UserRoleAssignment::create([
-                'user_id' => $targetUser->id,
-                'role_id' => $role->id,
-                'company_id' => $item['company_id'] ?? null,
-                'province_id' => $item['province_id'] ?? null,
-                'village_id' => $item['village_id'] ?? null,
-                'project_id' => $item['project_id'] ?? null,
-                'delegated_by' => $item['delegated_by'] ?? $request->user()->id,
-                'delegation_reason' => $item['delegation_reason'] ?? null,
-                'valid_from' => $item['valid_from'] ?? null,
-                'valid_until' => $item['valid_until'] ?? null,
-                'is_active' => true,
-                'is_demo' => false,
-            ]);
+            $villageIds = ! empty($item['village_ids'])
+                ? array_values(array_unique(array_map('intval', $item['village_ids'])))
+                : (! empty($item['village_id']) ? [(int) $item['village_id']] : []);
+
+            if (empty($villageIds)) {
+                $created[] = UserRoleAssignment::create([
+                    'user_id' => $targetUser->id,
+                    'role_id' => $role->id,
+                    'company_id' => $item['company_id'] ?? null,
+                    'province_id' => $item['province_id'] ?? null,
+                    'village_id' => null,
+                    'project_id' => $item['project_id'] ?? null,
+                    'delegated_by' => $item['delegated_by'] ?? $request->user()->id,
+                    'delegation_reason' => $item['delegation_reason'] ?? null,
+                    'valid_from' => $item['valid_from'] ?? null,
+                    'valid_until' => $item['valid_until'] ?? null,
+                    'is_active' => true,
+                    'is_demo' => false,
+                ]);
+            } else {
+                foreach ($villageIds as $vid) {
+                    $village = \App\Modules\Villages\Models\Village::find($vid);
+                    $created[] = UserRoleAssignment::create([
+                        'user_id' => $targetUser->id,
+                        'role_id' => $role->id,
+                        'company_id' => $item['company_id'] ?? null,
+                        'province_id' => $village?->province_id ?? ($item['province_id'] ?? null),
+                        'village_id' => $vid,
+                        'project_id' => $item['project_id'] ?? null,
+                        'delegated_by' => $item['delegated_by'] ?? $request->user()->id,
+                        'delegation_reason' => $item['delegation_reason'] ?? null,
+                        'valid_from' => $item['valid_from'] ?? null,
+                        'valid_until' => $item['valid_until'] ?? null,
+                        'is_active' => true,
+                        'is_demo' => false,
+                    ]);
+                    if (in_array($item['role'], ['village_lead', 'kamarbasteh'], true)) {
+                        $kamarVillageIds[] = $vid;
+                    }
+                }
+            }
+        }
+
+        // Sync assigned_kamarbasteh_id on villages so /kamarbasteh hierarchy & map reflect changes immediately
+        if (! empty($kamarVillageIds)) {
+            \App\Modules\Villages\Models\Village::whereIn('id', $kamarVillageIds)
+                ->update(['assigned_kamarbasteh_id' => $targetUser->id]);
         }
 
         AuditLogger::log('role.assigned', $request->user()->id, 'user', $targetUser->id, [
