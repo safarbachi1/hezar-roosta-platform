@@ -45,6 +45,14 @@ interface KamarVillage {
   avg_progress_pct: number;
 }
 
+interface KamarRegion {
+  county_name: string;
+  villages_count: number;
+  projects_count: number;
+  avg_progress_pct: number;
+  villages: KamarVillage[];
+}
+
 interface KamarMember {
   id: number;
   name: string;
@@ -52,6 +60,8 @@ interface KamarMember {
   phone: string;
   is_assigned: boolean;
   counties: string[];
+  regions_count?: number;
+  regions?: KamarRegion[];
   villages_count: number;
   projects_count: number;
   avg_progress_pct: number;
@@ -310,51 +320,119 @@ export default function KamarbastehPage() {
               </Card>
             </div>
 
-            {/* Column 3: Covered Regions & Villages */}
+            {/* Column 3: Sub-hierarchy — Covered Regions & Villages */}
             <div className="lg:col-span-4">
               <Card
                 className="flex h-full flex-col"
-                title={`۳. مناطق و روستاهای ${activeKamar?.name || ""}`}
-                subtitle="جزئیات پیشرفت طرح‌ها و مرحله چرخه‌کار هر روستا"
+                title={`۳. زیرمجموعه ${activeKamar?.name || ""}`}
+                subtitle="مناطق زیر پوشش (شهرستان) و روستاهای زیرمجموعه هر منطقه"
               >
-                <div className="max-h-[420px] space-y-2.5 overflow-y-auto pl-1">
-                  {(activeKamar?.villages || []).map((v) => {
-                    const stMeta = getWorkflowStageMeta(v.workflow_stage);
-                    return (
+                <div className="max-h-[420px] space-y-3 overflow-y-auto pl-1">
+                  {(() => {
+                    const regions: KamarRegion[] =
+                      activeKamar?.regions && activeKamar.regions.length > 0
+                        ? activeKamar.regions
+                        : Object.entries(
+                            (activeKamar?.villages || []).reduce<Record<string, KamarVillage[]>>((acc, v) => {
+                              const k = v.county_name || "بخش مرکزی";
+                              (acc[k] ||= []).push(v);
+                              return acc;
+                            }, {})
+                          ).map(([county_name, vs]) => {
+                            const projCount = vs.reduce((s, x) => s + x.projects_count, 0);
+                            const avg =
+                              projCount > 0
+                                ? Math.round((vs.reduce((s, x) => s + x.avg_progress_pct * x.projects_count, 0) / projCount) * 10) / 10
+                                : 0;
+                            return {
+                              county_name,
+                              villages_count: vs.length,
+                              projects_count: projCount,
+                              avg_progress_pct: avg,
+                              villages: vs,
+                            };
+                          });
+
+                    if (regions.length === 0) {
+                      return (
+                        <div className="rounded-xl border border-dashed border-[var(--border-color)] p-6 text-center text-xs text-[var(--text-secondary)]">
+                          هنوز منطقه یا روستایی به این کمربسته اختصاص داده نشده است.
+                        </div>
+                      );
+                    }
+
+                    return regions.map((reg) => (
                       <div
-                        key={v.id}
-                        className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3 text-xs transition hover:border-emerald-400"
+                        key={reg.county_name}
+                        className="rounded-2xl border border-sky-200/80 bg-sky-50/40 p-2.5 dark:border-sky-900/60 dark:bg-sky-950/20"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="font-extrabold text-[var(--text-primary)]">روستای {v.name}</div>
-                            <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
-                              منطقه/شهرستان: <strong>{v.county_name}</strong> • کد {v.code}
+                        <div className="flex items-center justify-between gap-2 pb-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white">
+                              <MapPin className="h-3.5 w-3.5" />
+                            </span>
+                            <div>
+                              <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                                منطقه / شهرستان {reg.county_name}
+                              </div>
+                              <div className="text-[10px] text-[var(--text-secondary)]">
+                                {formatFaNumber(reg.villages_count)} روستا • {formatFaNumber(reg.projects_count)} طرح
+                              </div>
                             </div>
                           </div>
-                          <span className={`shrink-0 rounded-full bg-gradient-to-l ${stMeta.color} px-2 py-0.5 text-[9px] font-bold text-white`}>
-                            {stMeta.short}
+                          <span className="rounded-lg bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700 shadow-xs dark:bg-slate-900">
+                            {formatFaNumber(reg.avg_progress_pct, 1)}٪
                           </span>
                         </div>
-                        <div className="mt-2 flex items-center justify-between text-[11px]">
-                          <span>امتیاز: <strong className="text-emerald-700">{formatFaNumber(v.composite_score, 1)}</strong></span>
-                          <span>{formatFaNumber(v.projects_count)} طرح • پیشرفت {formatFaNumber(v.avg_progress_pct, 1)}٪</span>
-                        </div>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                          <div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, v.avg_progress_pct)}%` }} />
-                        </div>
-                        <div className="mt-2 flex justify-end">
-                          <Link
-                            href={`/villages/${v.id}`}
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
-                          >
-                            مشاهده شناسنامه روستا
-                            <ArrowLeft className="h-3 w-3" />
-                          </Link>
+
+                        <div className="mr-3 space-y-2 border-r-2 border-sky-300/80 pr-2.5 dark:border-sky-700">
+                          {reg.villages.map((v) => {
+                            const stMeta = getWorkflowStageMeta(v.workflow_stage);
+                            return (
+                              <div
+                                key={v.id}
+                                className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-2.5 text-xs transition hover:border-emerald-400"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <div className="font-extrabold text-[var(--text-primary)]">روستای {v.name}</div>
+                                    <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                                      کد {v.code} • امتیاز{" "}
+                                      <strong className="text-emerald-700">{formatFaNumber(v.composite_score, 1)}</strong>
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`shrink-0 rounded-full bg-gradient-to-l ${stMeta.color} px-2 py-0.5 text-[9px] font-bold text-white`}
+                                  >
+                                    {stMeta.short}
+                                  </span>
+                                </div>
+                                <div className="mt-2 flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                                  <span>{formatFaNumber(v.projects_count)} طرح</span>
+                                  <span>پیشرفت {formatFaNumber(v.avg_progress_pct, 1)}٪</span>
+                                </div>
+                                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                  <div
+                                    className="h-full rounded-full bg-emerald-600"
+                                    style={{ width: `${Math.min(100, v.avg_progress_pct)}%` }}
+                                  />
+                                </div>
+                                <div className="mt-2 flex justify-end">
+                                  <Link
+                                    href={`/villages/${v.id}`}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:underline"
+                                  >
+                                    مشاهده شناسنامه روستا
+                                    <ArrowLeft className="h-3 w-3" />
+                                  </Link>
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
-                    );
-                  })}
+                    ));
+                  })()}
                 </div>
               </Card>
             </div>

@@ -214,5 +214,8 @@ class VillageWorkflowSeeder extends Seeder
                 );
             }
         }
+
+        // Ensure each province/region has dedicated Kamarbasteh users rather than falling back to admin
+        $this->call(KamarbastehSeeder::class);
     }
 }

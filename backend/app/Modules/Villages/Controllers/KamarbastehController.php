@@ -150,6 +150,40 @@ class KamarbastehController extends Controller
                 $kAvg = $kData['_progress_count'] > 0
                     ? round($kData['_progress_sum'] / $kData['_progress_count'], 1)
                     : 0.0;
+
+                $regionsMap = [];
+                foreach ($kData['villages'] as $vv) {
+                    $cName = $vv['county_name'] ?: 'بخش مرکزی';
+                    $regionsMap[$cName] ??= [
+                        'county_name' => $cName,
+                        'villages_count' => 0,
+                        'projects_count' => 0,
+                        '_progress_sum' => 0.0,
+                        '_progress_count' => 0,
+                        'villages' => [],
+                    ];
+                    $regionsMap[$cName]['villages_count']++;
+                    $regionsMap[$cName]['projects_count'] += $vv['projects_count'];
+                    if ($vv['projects_count'] > 0) {
+                        $regionsMap[$cName]['_progress_sum'] += $vv['avg_progress_pct'] * $vv['projects_count'];
+                        $regionsMap[$cName]['_progress_count'] += $vv['projects_count'];
+                    }
+                    $regionsMap[$cName]['villages'][] = $vv;
+                }
+
+                $regionsList = [];
+                foreach ($regionsMap as $rData) {
+                    $regionsList[] = [
+                        'county_name' => $rData['county_name'],
+                        'villages_count' => $rData['villages_count'],
+                        'projects_count' => $rData['projects_count'],
+                        'avg_progress_pct' => $rData['_progress_count'] > 0
+                            ? round($rData['_progress_sum'] / $rData['_progress_count'], 1)
+                            : 0.0,
+                        'villages' => $rData['villages'],
+                    ];
+                }
+
                 $kList[] = [
                     'id' => $kData['id'],
                     'name' => $kData['name'],
@@ -157,6 +191,8 @@ class KamarbastehController extends Controller
                     'phone' => $kData['phone'],
                     'is_assigned' => $kData['is_assigned'],
                     'counties' => array_keys($kData['counties']),
+                    'regions_count' => count($regionsList),
+                    'regions' => $regionsList,
                     'villages_count' => count($kData['villages']),
                     'projects_count' => $kData['projects_count'],
                     'avg_progress_pct' => $kAvg,
