@@ -32,6 +32,7 @@ import {
   Sparkles,
   Sun,
   Ticket as TicketIcon,
+  TrendingUp,
   User as UserIcon,
   X,
 } from "lucide-react";
@@ -934,33 +935,18 @@ export function PublicPortalView() {
         </div>
       )}
 
-      {/* Creative Hero Banner (Rich Geometric SVG + Ambient Glow + KPI Cards) */}
-      <section id="top" className="relative overflow-hidden bg-gradient-to-b from-[#0a241f] via-[#103831] to-[var(--bg-canvas)] pb-14 pt-10 text-white">
-        {/* Decorative Topographic & Geometric Pattern */}
-        <svg
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-15"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 1200 420"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M0,120 C220,40 440,220 720,120 C960,35 1100,140 1200,90 L1200,420 L0,420 Z"
-            fill="url(#heroGrad)"
-          />
-          <circle cx="960" cy="80" r="140" fill="none" stroke="#34d399" strokeWidth="1" strokeDasharray="6 6" />
-          <circle cx="960" cy="80" r="210" fill="none" stroke="#fbbf24" strokeWidth="0.8" strokeDasharray="4 8" />
-          <defs>
-            <linearGradient id="heroGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#0d9488" stopOpacity="0.05" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <div className="pointer-events-none absolute -top-24 left-1/3 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-12 right-1/4 h-64 w-64 rounded-full bg-amber-400/15 blur-3xl" />
-        <div className="relative mx-auto max-w-7xl space-y-6 px-4 lg:px-6">
-          <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
+      {/* Photorealistic Editorial Hero Banner */}
+      <section id="top" className="relative overflow-hidden bg-[#041f1a] pb-12 pt-10 text-white sm:pb-16 sm:pt-14">
+        {/* Real Background Image with High-Contrast Dark Emerald Veil */}
+        <img
+          src="/intro/village-real.jpg"
+          alt="طرح هزار روستا"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-45"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-[#041f1a]/95 via-[#062d26]/82 to-[#041f1a]/70" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#041f1a] to-transparent" />
 
+        <div className="relative mx-auto max-w-7xl space-y-8 px-4 lg:px-6">
           {loadError && (
             <AlertBox variant="error" title="خطا در اتصال">
               {loadError}
@@ -969,40 +955,48 @@ export function PublicPortalView() {
 
           <div className="animate-fade-up grid items-center gap-8 lg:grid-cols-12">
             <div className="space-y-5 lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-1.5 text-[11px] font-bold text-emerald-200">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300/35 bg-emerald-950/60 px-3.5 py-1.5 text-[11px] font-bold text-emerald-200 backdrop-blur-md">
                 <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                سامانه شفافیت و پایش زنده توسعه روستاهای ایران
+                پایش زنده و شفاف توسعه و سرمایه‌گذاری در روستاهای ایران
               </div>
-              <h1 className="text-2xl font-black leading-snug sm:text-4xl">
-                شفافیت کامل در اجرای طرح‌های{" "}
-                <span className="text-amber-300">اقتصاد مردمی</span> و خوداتکایی روستایی
+              <h1 className="text-3xl font-black leading-tight tracking-tight text-white sm:text-5xl sm:leading-[1.2]">
+                آینده{" "}
+                <span className="text-amber-300">اقتصاد مردمی</span>
+                <br />
+                از دل روستاهای ایران
               </h1>
-              <p className="max-w-2xl text-xs leading-7 text-emerald-100/85 sm:text-sm">
-                گالری تصاویر و فیلم‌های میدانی، پراکندگی جغرافیایی استان به استان، شرکت‌های تخصصی مجری و مسیر پیشرفت
-                هر طرح را به‌صورت شفاف و تعاملی دنبال کنید.
+              <p className="max-w-xl text-xs leading-7 text-slate-200 sm:text-sm">
+                وضعیت اجرایی طرح‌ها، نقشه تعاملی استان‌ها و فرصت‌های سرمایه‌گذاری تأییدشده را به‌صورت شفاف، لحظه‌ای و مستند دنبال کنید.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <a
                   href="#public-map"
                   className="inline-flex items-center gap-2 rounded-full bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg transition hover:bg-amber-300"
                 >
                   <Compass className="h-4 w-4" />
-                  مشاهده نقشه تعاملی استان‌ها و روستاها
+                  نقشه تعاملی ایران
+                </a>
+                <a
+                  href="#investments-section"
+                  className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-lg transition hover:bg-emerald-500"
+                >
+                  <TrendingUp className="h-4 w-4" />
+                  فرصت‌های سرمایه‌گذاری
                 </a>
                 <button
                   type="button"
                   onClick={() => setAiModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-slate-950/55 px-5 py-2.5 text-xs font-bold text-white backdrop-blur-md transition hover:bg-slate-900/80"
                 >
                   <Bot className="h-4 w-4 text-emerald-300" />
-                  دستیار هوشمند طرح
+                  دستیار هوشمند
                 </button>
                 {!user && (
                   <button
                     type="button"
                     onClick={() => setAuthModalOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/15 px-5 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25"
+                    className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-slate-950/45 px-5 py-2.5 text-xs font-bold text-amber-200 backdrop-blur-md transition hover:bg-amber-400/20"
                   >
                     <LogIn className="h-4 w-4" />
                     عضویت / ورود
@@ -1011,35 +1005,39 @@ export function PublicPortalView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 lg:col-span-5">
-              {[
-                { label: "روستاهای شناسنامه‌دار", val: overview?.total_villages, icon: MapPin },
-                { label: "روستاهای منتخب نهایی", val: overview?.selected_villages, icon: CheckCircle2 },
-                { label: "طرح‌های منتشرشده", val: overview?.total_public_projects, icon: Layers },
-                { label: "استان‌های دارای طرح", val: overview?.provinces_covered, icon: Globe },
-              ].map((st) => {
-                const Icon = st.icon;
-                return (
-                  <div
-                    key={st.label}
-                    className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm transition hover:bg-white/15"
-                  >
-                    <div className="flex items-center justify-between text-[11px] text-emerald-100">
-                      <span>{st.label}</span>
-                      <Icon className="h-4 w-4 text-amber-300" />
+            {/* Minimal Frosted KPI Panel */}
+            <div className="lg:col-span-5">
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-white/20 bg-white/15 shadow-2xl backdrop-blur-xl">
+                {[
+                  { label: "روستاهای شناسنامه‌دار", val: overview?.total_villages, icon: MapPin, color: "text-emerald-300" },
+                  { label: "روستاهای منتخب نهایی", val: overview?.selected_villages, icon: CheckCircle2, color: "text-amber-300" },
+                  { label: "طرح‌های منتشرشده", val: overview?.total_public_projects, icon: Layers, color: "text-sky-300" },
+                  { label: "استان‌های تحت پوشش", val: overview?.provinces_covered, icon: Globe, color: "text-teal-300" },
+                ].map((st) => {
+                  const Icon = st.icon;
+                  return (
+                    <div
+                      key={st.label}
+                      className="flex flex-col justify-between bg-[#05231e]/80 p-5 transition hover:bg-[#07312a]/90"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-slate-300">{st.label}</span>
+                        <Icon className={`h-4 w-4 shrink-0 ${st.color}`} />
+                      </div>
+                      <div className="mt-3 text-3xl font-black text-white tabular-nums">
+                        {st.val !== undefined ? formatFaNumber(st.val) : "—"}
+                      </div>
                     </div>
-                    <div className="mt-2 text-2xl font-black text-white">
-                      {st.val !== undefined ? formatFaNumber(st.val) : "—"}
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
       <main className="mx-auto max-w-7xl space-y-10 px-4 py-6 lg:px-6">
+        <DemoBanner show={overview?.is_demo ?? true} message={overview?.demo_notice} />
         {/* Horizontal Visual Showcase Carousel of Projects with Media & Video Gallery */}
         <section className="rounded-3xl border border-amber-400/30 bg-gradient-to-l from-amber-50/70 via-[var(--bg-surface)] to-emerald-50/50 p-5 shadow-md dark:from-amber-950/20 dark:via-[var(--bg-surface)] dark:to-emerald-950/20">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

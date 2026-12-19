@@ -299,37 +299,68 @@ export default function InvestmentsAdminPage() {
       {error && <AlertBox variant="error">{error}</AlertBox>}
       {feedback && <AlertBox variant="success">{feedback}</AlertBox>}
 
-      {/* KPI Strip */}
+      {/* Refined Minimal KPI Strip */}
       {summary && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Card>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">کل فرصت‌های ثبت‌شده</div>
-            <div className="mt-1 text-2xl font-black text-[var(--text-primary)] tabular-nums">
-              {formatFaNumber(summary.total_opportunities)}
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+            <div>
+              <div className="text-[11px] font-medium text-[var(--text-secondary)]">کل فرصت‌ها</div>
+              <div className="mt-1 text-2xl font-black text-[var(--text-primary)] tabular-nums">
+                {formatFaNumber(summary.total_opportunities)}
+              </div>
+              <div className="mt-0.5 text-[10px] font-bold text-emerald-600">
+                {formatFaNumber(summary.published_count)} فعال • {formatFaNumber(summary.pending_review_count)} منتظر تأیید
+              </div>
             </div>
-            <div className="mt-1 text-[11px] text-emerald-600">
-              {formatFaNumber(summary.published_count)} منتشرشده • {formatFaNumber(summary.pending_review_count)} منتظر تأیید
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+              <Coins className="h-5 w-5" />
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+            <div>
+              <div className="text-[11px] font-medium text-[var(--text-secondary)]">سرمایه مورد نیاز</div>
+              <div className="mt-1 text-xl font-black text-sky-700 dark:text-sky-400 tabular-nums">
+                {formatFaNumber(Math.round(summary.total_required_capital / 1_000_000))}
+              </div>
+              <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">میلیون تومان</div>
             </div>
-          </Card>
-          <Card>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">مجموع سرمایه مورد نیاز</div>
-            <div className="mt-1 text-xl font-black text-sky-700 tabular-nums">
-              {formatFaNumber(Math.round(summary.total_required_capital / 1_000_000))} <span className="text-xs font-bold">میلیون تومان</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300">
+              <TrendingUp className="h-5 w-5" />
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+            <div>
+              <div className="text-[11px] font-medium text-[var(--text-secondary)]">سرمایه جذب‌شده</div>
+              <div className="mt-1 text-xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                {formatFaNumber(Math.round(summary.total_raised_capital / 1_000_000))}
+              </div>
+              <div className="mt-0.5 text-[10px] font-bold text-emerald-600">
+                {summary.total_required_capital > 0
+                  ? `${formatFaNumber(Math.round((summary.total_raised_capital / summary.total_required_capital) * 100))}٪ تحقق`
+                  : "۰٪ تحقق"}
+              </div>
             </div>
-          </Card>
-          <Card>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">سرمایه جذب‌شده تاکنون</div>
-            <div className="mt-1 text-xl font-black text-emerald-700 tabular-nums">
-              {formatFaNumber(Math.round(summary.total_raised_capital / 1_000_000))} <span className="text-xs font-bold">میلیون تومان</span>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-950/50 dark:text-teal-300">
+              <CheckCircle2 className="h-5 w-5" />
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-4">
+            <div>
+              <div className="text-[11px] font-medium text-[var(--text-secondary)]">متقاضیان و سوالات</div>
+              <div className="mt-1 text-2xl font-black text-amber-600 tabular-nums">
+                {formatFaNumber(summary.total_inquiries)}
+              </div>
+              <div className="mt-0.5 text-[10px] font-bold text-rose-600">
+                {formatFaNumber(summary.new_inquiries)} درخواست جدید
+              </div>
             </div>
-          </Card>
-          <Card>
-            <div className="text-[11px] font-semibold text-[var(--text-secondary)]">ثبت‌نام‌کننده‌ها و سوالات</div>
-            <div className="mt-1 text-2xl font-black text-amber-600 tabular-nums">
-              {formatFaNumber(summary.total_inquiries)}
-            </div>
-            <div className="mt-1 text-[11px] text-rose-600">{formatFaNumber(summary.new_inquiries)} درخواست جدید بی‌پاسخ</div>
-          </Card>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+              <MessageSquare className="h-5 w-5" />
+            </span>
+          </div>
         </div>
       )}
 
@@ -381,101 +412,107 @@ export default function InvestmentsAdminPage() {
             </select>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] divide-y divide-[var(--border-color)]">
             {opportunities.map((opp) => {
               const st = OPP_STATUS_LABELS[opp.status || "pending_review"] || OPP_STATUS_LABELS.pending_review;
               const pct = opp.required_capital > 0 ? Math.min(100, Math.round((opp.raised_capital / opp.required_capital) * 100)) : 0;
               return (
-                <Card key={opp.id} className="overflow-hidden p-0">
-                  <div className="relative h-40 w-full bg-slate-200">
+                <div
+                  key={opp.id}
+                  className="flex flex-col gap-3 p-3.5 text-xs transition hover:bg-[var(--bg-canvas)]/70 lg:flex-row lg:items-center lg:justify-between"
+                >
+                  {/* Right: Thumbnail + Title + Meta */}
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <img
                       src={opp.cover_image_url || "/intro/village-real.jpg"}
                       alt={opp.title}
-                      className="h-full w-full object-cover"
+                      className="h-14 w-20 shrink-0 rounded-xl object-cover"
                     />
-                    <div className="absolute top-3 right-3 flex flex-wrap gap-1.5">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow ${st.cls}`}>{st.label}</span>
-                      {opp.ai_generated && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
-                          <Sparkles className="h-3 w-3" />
-                          پیشنهاد AI ({formatFaNumber(opp.ai_confidence_score || 0)}٪)
-                        </span>
-                      )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate font-extrabold text-[var(--text-primary)]">{opp.title}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${st.cls}`}>{st.label}</span>
+                        {opp.ai_generated && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            AI {formatFaNumber(opp.ai_confidence_score || 0)}٪
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
+                        <SectorBadge sector={opp.sector} />
+                        <span>{opp.village?.province?.name || opp.province_name} • روستای {opp.village?.name || opp.village_name}</span>
+                      </div>
                     </div>
                   </div>
-                  <div className="space-y-3 p-4 text-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-extrabold text-[var(--text-primary)]">{opp.title}</h3>
-                        <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                          {opp.village?.province?.name || opp.province_name} • روستای {opp.village?.name || opp.village_name}
-                        </p>
-                      </div>
-                      <SectorBadge sector={opp.sector} />
+
+                  {/* Middle: Capital + Compact Progress */}
+                  <div className="w-full shrink-0 space-y-1 lg:w-52">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-[var(--text-primary)] tabular-nums">
+                        {formatFaNumber(Math.round(opp.required_capital / 1_000_000))} م.ت
+                      </span>
+                      <span className="font-bold text-emerald-700">{formatFaNumber(pct)}٪ جذب</span>
                     </div>
-                    <p className="line-clamp-2 text-[var(--text-secondary)]">{opp.summary}</p>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] font-bold">
-                        <span>سرمایه مورد نیاز: {formatFaNumber(Math.round(opp.required_capital / 1_000_000))} میلیون تومان</span>
-                        <span className="text-emerald-700">{formatFaNumber(pct)}٪ جذب‌شده</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-                        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
-                      </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-color)] pt-3">
+                  </div>
+
+                  {/* Left: Compact Actions */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOppIdForInq(String(opp.id));
+                        setActiveTab("inquiries");
+                      }}
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--border-color)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] font-bold hover:bg-[var(--bg-subtle)]"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 text-slate-500" />
+                      {formatFaNumber(opp.inquiries_count || 0)} متقاضی
+                    </button>
+                    {opp.status !== "published" ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedOppIdForInq(String(opp.id));
-                          setActiveTab("inquiries");
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 font-bold text-slate-800 hover:bg-slate-200"
+                        onClick={() => handleStatusChange(opp, "published")}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
                       >
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        {formatFaNumber(opp.inquiries_count || 0)} متقاضی / سوال
+                        <Eye className="h-3.5 w-3.5" />
+                        انتشار
                       </button>
-                      <div className="flex items-center gap-1.5">
-                        {opp.status !== "published" ? (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(opp, "published")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            تأیید و انتشار
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusChange(opp, "pending_review")}
-                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 font-bold text-white hover:bg-amber-600"
-                          >
-                            <EyeOff className="h-3.5 w-3.5" />
-                            توقف نمایش
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleStatusChange(opp, opp.status || "published", !opp.is_featured)}
-                          title="نمایش ویژه"
-                          className={`rounded-lg p-1.5 ${opp.is_featured ? "bg-amber-100 text-amber-600" : "bg-slate-100 text-slate-500"}`}
-                        >
-                          <Star className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(opp.id)}
-                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(opp, "pending_review")}
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600"
+                      >
+                        <EyeOff className="h-3.5 w-3.5" />
+                        توقف
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleStatusChange(opp, opp.status || "published", !opp.is_featured)}
+                      title="نمایش ویژه"
+                      className={`rounded-lg p-1.5 ${opp.is_featured ? "bg-amber-100 text-amber-600" : "bg-slate-100 text-slate-400 hover:text-amber-600"}`}
+                    >
+                      <Star className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(opp.id)}
+                      className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                </Card>
+                </div>
               );
             })}
+            {opportunities.length === 0 && (
+              <div className="py-10 text-center text-xs text-[var(--text-secondary)]">فرصت سرمایه‌گذاری با این فیلتر یافت نشد.</div>
+            )}
           </div>
         </div>
       ) : activeTab === "inquiries" ? (
@@ -578,27 +615,54 @@ export default function InvestmentsAdminPage() {
           </div>
         </Card>
       ) : (
-        <Card className="space-y-4 text-xs">
-          <h3 className="text-sm font-black">نمای کلی عملکرد جذب سرمایه به تفکیک حوزه تخصصی</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {(Object.keys(SECTOR_LABELS) as Sector[]).map((sec) => {
-              const list = opportunities.filter((o) => o.sector === sec);
-              const req = list.reduce((s, o) => s + o.required_capital, 0);
-              const raised = list.reduce((s, o) => s + o.raised_capital, 0);
-              const pct = req > 0 ? Math.round((raised / req) * 100) : 0;
-              return (
-                <div key={sec} className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-4">
-                  <div className="font-extrabold">{SECTOR_LABELS[sec]}</div>
-                  <div className="mt-1 text-[11px] text-[var(--text-secondary)]">{formatFaNumber(list.length)} فرصت سرمایه‌گذاری</div>
-                  <div className="mt-3 text-lg font-black text-emerald-700">{formatFaNumber(pct)}٪ جذب</div>
-                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
-                    <div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, pct)}%` }} />
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Card className="space-y-4 text-xs lg:col-span-7" title="تحقق جذب سرمایه به تفکیک حوزه تخصصی">
+            <div className="space-y-3.5">
+              {(Object.keys(SECTOR_LABELS) as Sector[]).map((sec) => {
+                const list = opportunities.filter((o) => o.sector === sec);
+                const req = list.reduce((s, o) => s + o.required_capital, 0);
+                const raised = list.reduce((s, o) => s + o.raised_capital, 0);
+                const pct = req > 0 ? Math.round((raised / req) * 100) : 0;
+                return (
+                  <div key={sec} className="space-y-1.5 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <SectorBadge sector={sec} />
+                        <span className="font-bold text-[var(--text-primary)]">{formatFaNumber(list.length)} طرح</span>
+                      </div>
+                      <span className="font-black text-emerald-700 tabular-nums">{formatFaNumber(pct)}٪ جذب</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${Math.min(100, pct)}%` }} />
+                    </div>
+                    <div className="flex justify-between text-[11px] text-[var(--text-secondary)]">
+                      <span>جذب‌شده: {formatFaNumber(Math.round(raised / 1_000_000))} م.ت</span>
+                      <span>هدف: {formatFaNumber(Math.round(req / 1_000_000))} م.ت</span>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="space-y-4 text-xs lg:col-span-5" title="قیف وضعیت فرصت‌ها و سرنخ‌ها">
+            <div className="space-y-2.5">
+              {Object.entries(OPP_STATUS_LABELS).map(([k, meta]) => {
+                const cnt = opportunities.filter((o) => (o.status || "pending_review") === k).length;
+                const pct = opportunities.length > 0 ? Math.round((cnt / opportunities.length) * 100) : 0;
+                return (
+                  <div key={k} className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-3 py-2.5">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${meta.cls}`}>{meta.label}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-[var(--text-secondary)]">{formatFaNumber(pct)}٪</span>
+                      <span className="font-black text-[var(--text-primary)] tabular-nums">{formatFaNumber(cnt)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* AI Generate Modal */}

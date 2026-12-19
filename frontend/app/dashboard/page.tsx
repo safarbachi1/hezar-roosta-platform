@@ -8,6 +8,7 @@ import {
   ArrowUpLeft,
   Briefcase,
   CheckCircle2,
+  Coins,
   Download,
   Headphones,
   Loader2,
@@ -37,6 +38,7 @@ import {
   GeoFeatureCollection,
   GisDensityRow,
   InternalMessage,
+  InvestmentOpportunity,
   NotificationItem,
 } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
@@ -70,6 +72,16 @@ export default function DashboardPage() {
   const [messages, setMessages] = useState<InternalMessage[]>([]);
   const [gisCollection, setGisCollection] = useState<GeoFeatureCollection | null>(null);
   const [density, setDensity] = useState<GisDensityRow[]>([]);
+  const [invOpportunities, setInvOpportunities] = useState<InvestmentOpportunity[]>([]);
+  const [invSummary, setInvSummary] = useState<{
+    total_opportunities: number;
+    published_count: number;
+    pending_review_count: number;
+    total_required_capital: number;
+    total_raised_capital: number;
+    total_inquiries: number;
+    new_inquiries: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -78,13 +90,14 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [dashRes, effRes, notifRes, msgRes, gisRes, denRes] = await Promise.all([
+      const [dashRes, effRes, notifRes, msgRes, gisRes, denRes, invRes] = await Promise.all([
         apiFetch<DashboardData>("/reports/dashboard"),
         apiFetch<EffectivenessSummary>("/analytics/effectiveness-summary"),
         apiFetch<NotificationItem[]>("/notifications?per_page=6"),
         apiFetch<InternalMessage[]>("/messages?box=inbox&per_page=5"),
         apiFetch<GeoFeatureCollection>("/gis/layers"),
         apiFetch<GisDensityRow[]>("/gis/analytics/density"),
+        apiFetch<InvestmentOpportunity[]>("/investments").catch(() => ({ data: [] as InvestmentOpportunity[], meta: undefined })),
       ]);
       setDashboard(dashRes.data);
       setEffSummary(effRes.data);
@@ -92,6 +105,8 @@ export default function DashboardPage() {
       setMessages(msgRes.data || []);
       setGisCollection(gisRes.data);
       setDensity(denRes.data || []);
+      setInvOpportunities(invRes.data || []);
+      setInvSummary((invRes.meta?.summary as typeof invSummary) || null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در دریافت داده‌های داشبورد.");
     } finally {
@@ -394,6 +409,93 @@ export default function DashboardPage() {
           </Card>
         </div>
       </div>
+
+      {/* Investment Opportunities Summary Widget */}
+      {invSummary && (
+        <Card
+          title="فرصت‌های سرمایه‌گذاری و جذب سرمایه"
+          subtitle="خلاصه طرح‌های آماده مشارکت، وضعیت انتشار و درخواست‌های سرمایه‌گذاران"
+          action={
+            <Link href="/investments" className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-400">
+              مدیریت فرصت‌ها
+              <ArrowUpLeft className="h-3.5 w-3.5" />
+            </Link>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                  <span>فرصت‌های فعال / کل</span>
+                  <Coins className="h-4 w-4 text-emerald-600" />
+                </div>
+                <div className="mt-1.5 text-xl font-black text-[var(--text-primary)] tabular-nums">
+                  {formatFaNumber(invSummary.published_count)} / {formatFaNumber(invSummary.total_opportunities)}
+                </div>
+                {invSummary.pending_review_count > 0 && (
+                  <div className="mt-0.5 text-[10px] font-bold text-amber-600">
+                    {formatFaNumber(invSummary.pending_review_count)} منتظر تأیید مدیر
+                  </div>
+                )}
+              </div>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">سرمایه مورد نیاز</div>
+                <div className="mt-1.5 text-lg font-black text-sky-700 tabular-nums">
+                  {formatFaNumber(Math.round(invSummary.total_required_capital / 1_000_000))} <span className="text-[10px]">میلیون تومان</span>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">سرمایه جذب‌شده</div>
+                <div className="mt-1.5 text-lg font-black text-emerald-700 tabular-nums">
+                  {formatFaNumber(Math.round(invSummary.total_raised_capital / 1_000_000))} <span className="text-[10px]">میلیون تومان</span>
+                </div>
+              </div>
+              <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">متقاضیان و سوالات</div>
+                <div className="mt-1.5 text-xl font-black text-amber-600 tabular-nums">
+                  {formatFaNumber(invSummary.total_inquiries)}
+                </div>
+                {invSummary.new_inquiries > 0 && (
+                  <div className="mt-0.5 text-[10px] font-bold text-rose-600">
+                    {formatFaNumber(invSummary.new_inquiries)} درخواست جدید
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {invOpportunities.length > 0 && (
+              <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                {invOpportunities.slice(0, 3).map((opp) => {
+                  const pct = opp.required_capital > 0 ? Math.min(100, Math.round((opp.raised_capital / opp.required_capital) * 100)) : 0;
+                  return (
+                    <Link
+                      key={opp.id}
+                      href="/investments"
+                      className="flex items-center gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] p-2.5 text-xs transition hover:border-emerald-400"
+                    >
+                      <img
+                        src={opp.cover_image_url || "/intro/village-real.jpg"}
+                        alt={opp.title}
+                        className="h-12 w-12 shrink-0 rounded-lg object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-bold text-[var(--text-primary)]">{opp.title}</div>
+                        <div className="mt-0.5 flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                          <span>{opp.village?.name || opp.village_name}</span>
+                          <span className="font-bold text-emerald-700">{formatFaNumber(pct)}٪ جذب</span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                          <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
 
       {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">

@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
-  Coins,
   Loader2,
   MapPin,
   MessageSquare,
@@ -153,28 +152,28 @@ export function InvestmentOpportunitiesSection({
   return (
     <section
       id="investments-section"
-      className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8"
+      className="scroll-mt-24 py-2"
     >
-      <div className="overflow-hidden rounded-[2rem] border border-emerald-200/70 bg-gradient-to-bl from-emerald-950 via-slate-900 to-teal-950 p-6 text-white shadow-2xl sm:p-8">
-        {/* Header */}
-        <div className="mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-200">
+      <div className="rounded-3xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-sm sm:p-7">
+        {/* Minimal Header */}
+        <div className="mb-6 flex flex-col justify-between gap-4 border-b border-[var(--border-color)] pb-5 lg:flex-row lg:items-end">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
               <Sparkles className="h-3.5 w-3.5" />
-              پیشنهادشده با تحلیل هوشمند AI و تأییدشده توسط شرکت‌های تخصصی
+              پیشنهاد هوشمند AI • تأییدشده توسط شرکت‌های تخصصی
             </div>
-            <h2 className="text-2xl font-black tracking-tight sm:text-3xl">
-              فرصت‌های سرمایه‌گذاری در روستاهای ایران
+            <h2 className="text-xl font-black tracking-tight text-[var(--text-primary)] sm:text-2xl">
+              فرصت‌های سرمایه‌گذاری روستایی
             </h2>
-            <p className="max-w-2xl text-xs leading-relaxed text-slate-300 sm:text-sm">
-              مشارکت شفاف در طرح‌های مولد کشاورزی، دامداری، شیلات و بوم‌گردی که پس از بررسی میدانی کمربسته و تحلیل هوش مصنوعی برای جذب سرمایه معرفی شده‌اند.
+            <p className="max-w-xl text-xs text-[var(--text-secondary)]">
+              طرح‌های منتخب کشاورزی، گردشگری، دامداری و شیلات آماده مشارکت شفاف و مستقیم
             </p>
           </div>
 
-          {/* Sector Filters */}
-          <div className="flex flex-wrap gap-2">
+          {/* Clean Pill Filters */}
+          <div className="flex flex-wrap gap-1.5">
             {[
-              { id: "", label: "همه حوزه‌ها" },
+              { id: "", label: "همه" },
               { id: "agriculture", label: "کشاورزی" },
               { id: "tourism", label: "گردشگری" },
               { id: "livestock", label: "دامداری" },
@@ -186,8 +185,8 @@ export function InvestmentOpportunitiesSection({
                 onClick={() => setSectorFilter(f.id)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                   sectorFilter === f.id
-                    ? "bg-amber-400 text-slate-950 shadow-lg"
-                    : "border border-white/15 bg-white/10 text-white hover:bg-white/20"
+                    ? "bg-emerald-700 text-white shadow-sm"
+                    : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-emerald-50 hover:text-emerald-800 dark:hover:bg-emerald-950/40"
                 }`}
               >
                 {f.label}
@@ -196,69 +195,72 @@ export function InvestmentOpportunitiesSection({
           </div>
         </div>
 
-        {/* Cards Grid */}
+        {/* Minimal Chic Cards Grid */}
         {loading ? (
-          <div className="flex justify-center py-14">
-            <Loader2 className="h-8 w-8 animate-spin text-amber-300" />
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-7 w-7 animate-spin text-emerald-600" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {opportunities.map((opp) => {
               const risk = RISK_LABELS[opp.risk_level] || RISK_LABELS.medium;
-              const pct = opp.funding_progress_pct ?? (opp.required_capital > 0 ? Math.min(100, Math.round((opp.raised_capital / opp.required_capital) * 100)) : 0);
+              const pct =
+                opp.funding_progress_pct ??
+                (opp.required_capital > 0
+                  ? Math.min(100, Math.round((opp.raised_capital / opp.required_capital) * 100))
+                  : 0);
               return (
                 <article
                   key={opp.id}
-                  className="group flex h-full flex-col overflow-hidden rounded-3xl border border-white/15 bg-white text-slate-900 shadow-xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg"
                 >
-                  {/* Image */}
-                  <div className="relative h-44 w-full overflow-hidden bg-slate-200">
+                  {/* Clean Image */}
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
                     <img
                       src={opp.cover_image_url || "/intro/village-real.jpg"}
                       alt={opp.title}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
-                    <div className="absolute top-3 right-3 flex flex-wrap gap-1.5">
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-transparent" />
+                    <div className="absolute top-2.5 right-2.5">
                       <SectorBadge sector={opp.sector as Sector} />
-                      {opp.ai_generated && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600/90 px-2 py-0.5 text-[10px] font-bold text-white">
-                          <Sparkles className="h-3 w-3" />
-                          AI {formatFaNumber(opp.ai_confidence_score || 0)}٪
-                        </span>
-                      )}
                     </div>
-                    <div className="absolute bottom-2.5 right-3 left-3 flex items-center justify-between text-[11px] font-bold text-white">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-amber-300" />
-                        {opp.province_name} • {opp.village_name}
+                    {opp.ai_generated && (
+                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-slate-950/65 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                        <Sparkles className="h-2.5 w-2.5 text-amber-300" />
+                        {formatFaNumber(opp.ai_confidence_score || 0)}٪
                       </span>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${risk.cls}`}>{risk.label}</span>
+                    )}
+                    <div className="absolute bottom-2 right-2.5 left-2.5 flex items-center justify-between text-[11px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <MapPin className="h-3 w-3 shrink-0 text-amber-300" />
+                        {opp.province_name}، {opp.village_name}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Body */}
+                  {/* Minimal Body */}
                   <div className="flex flex-1 flex-col justify-between p-4 text-xs">
-                    <div className="space-y-2">
-                      <h3 className="line-clamp-2 min-h-[2.6rem] text-sm font-black leading-snug text-slate-900">
+                    <div>
+                      <h3 className="line-clamp-2 min-h-[2.5rem] text-[13px] font-extrabold leading-snug text-[var(--text-primary)]">
                         {opp.title}
                       </h3>
-                      <p className="line-clamp-2 min-h-[2.3rem] text-[11px] leading-relaxed text-slate-600">
+                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                         {opp.summary}
                       </p>
                     </div>
 
-                    <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
-                        <div className="rounded-xl bg-slate-50 p-2">
-                          <div className="text-slate-500">سرمایه مورد نیاز</div>
-                          <div className="mt-0.5 font-black text-slate-900">
-                            {formatFaNumber(Math.round(opp.required_capital / 1_000_000))} م.ت
+                    <div className="mt-4 space-y-3 border-t border-[var(--border-color)] pt-3">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <div>
+                          <div className="text-[10px] text-[var(--text-secondary)]">سرمایه مورد نیاز</div>
+                          <div className="font-black text-[var(--text-primary)] tabular-nums">
+                            {formatFaNumber(Math.round(opp.required_capital / 1_000_000))} میلیون تومان
                           </div>
                         </div>
-                        <div className="rounded-xl bg-emerald-50 p-2">
-                          <div className="text-emerald-700">بازدهی برآوردی</div>
-                          <div className="mt-0.5 inline-flex items-center gap-1 font-black text-emerald-800">
+                        <div className="text-left">
+                          <div className="text-[10px] text-[var(--text-secondary)]">بازدهی سالانه</div>
+                          <div className="inline-flex items-center gap-0.5 font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                             <TrendingUp className="h-3 w-3" />
                             {opp.expected_roi_pct ? `${formatFaNumber(opp.expected_roi_pct)}٪` : "—"}
                           </div>
@@ -266,34 +268,33 @@ export function InvestmentOpportunitiesSection({
                       </div>
 
                       <div className="space-y-1">
-                        <div className="flex justify-between text-[10px] font-bold">
-                          <span className="text-slate-500">پیشرفت جذب سرمایه</span>
-                          <span className="text-emerald-700">{formatFaNumber(pct)}٪</span>
+                        <div className="flex items-center justify-between text-[10px] text-[var(--text-secondary)]">
+                          <span>{formatFaNumber(pct)}٪ جذب‌شده</span>
+                          <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${risk.cls}`}>{risk.label}</span>
                         </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                           <div
-                            className="h-full rounded-full bg-gradient-to-l from-emerald-500 to-teal-600 transition-all duration-500"
+                            className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="flex items-center gap-2 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleOpenDetail(opp, "register_interest")}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-2 text-[11px] font-bold text-white transition hover:bg-emerald-700"
+                          className="inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-emerald-800"
                         >
-                          <Coins className="h-3.5 w-3.5" />
-                          ثبت‌نام / جزئیات
+                          مشاهده و ثبت‌نام
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenDetail(opp, "question")}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-bold text-slate-800 transition hover:bg-slate-100"
+                          title="ثبت سوال درباره طرح"
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition hover:border-emerald-300 hover:text-emerald-700"
                         >
                           <MessageSquare className="h-3.5 w-3.5" />
-                          پرسش درباره طرح
                         </button>
                       </div>
                     </div>
