@@ -1211,9 +1211,9 @@ function AdminPageContent() {
                     </div>
                   }
                 >
-                  <div className="overflow-x-auto">
+                  <div className="max-h-[540px] overflow-auto">
                     <table className="w-full text-right text-xs">
-                      <thead className="border-b border-[var(--border-color)] text-[var(--text-secondary)]">
+                      <thead className="sticky top-0 z-10 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
                         <tr>
                           <th className="py-2 px-3">#</th>
                           <th className="py-2 px-3">رویداد</th>

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, Plus, Search } from "lucide-react";
+import { ArrowLeft, LayoutGrid, List, Loader2, Plus, Search } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { fetchVillagesForDistrict } from "@/lib/geo";
@@ -37,6 +37,7 @@ export default function ProjectsPage() {
   const [companyFilter, setCompanyFilter] = useState("");
   const [provinceFilter, setProvinceFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
   // Create Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -291,6 +292,115 @@ export default function ProjectsPage() {
           </p>
         </Card>
       ) : (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[var(--text-secondary)]">
+              نمایش {formatFaNumber(projects.length)} پرونده و پروژه
+            </span>
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
+                  viewMode === "table"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                نمای ردیفی
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
+                  viewMode === "cards"
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                نمای کارتی
+              </button>
+            </div>
+          </div>
+
+          {viewMode === "table" ? (
+            <Card>
+              <div className="max-h-[560px] overflow-auto">
+                <table className="w-full text-right text-xs">
+                  <thead className="sticky top-0 z-10 border-b border-[var(--border-color)] bg-[var(--bg-surface)] text-[var(--text-secondary)]">
+                    <tr>
+                      <th className="py-3 px-3">کد</th>
+                      <th className="py-3 px-3">عنوان طرح / پروژه</th>
+                      <th className="py-3 px-3">روستا / استان</th>
+                      <th className="py-3 px-3">شرکت مجری</th>
+                      <th className="py-3 px-3">بخش تخصصی</th>
+                      <th className="py-3 px-3">پیشرفت فیزیکی</th>
+                      {canViewFinancials() && <th className="py-3 px-3">بودجه مصوب</th>}
+                      <th className="py-3 px-3">وضعیت</th>
+                      <th className="py-3 px-3">اقدام</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-color)]">
+                    {projects.map((p) => (
+                      <tr key={p.id} className="hover:bg-[var(--bg-subtle)]/50">
+                        <td className="py-3 px-3 font-mono text-[11px] whitespace-nowrap">{p.code}</td>
+                        <td className="py-3 px-3 max-w-[240px]">
+                          <div className="font-bold text-[var(--text-primary)] line-clamp-1">{p.title}</div>
+                          <div className="mt-0.5 flex items-center gap-1.5">
+                            <ClassificationBadge classification={p.classification} />
+                            {p.requires_holding_approval && (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                مصوب هلدینگ
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {p.village?.name} ({p.village?.province?.name})
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">{p.company?.name || `#${p.company_id}`}</td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <SectorBadge sector={p.sector} />
+                        </td>
+                        <td className="py-3 px-3 min-w-[120px]">
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-emerald-700 dark:text-emerald-400">
+                              {formatFaNumber(p.progress_pct, 1)}٪
+                            </span>
+                          </div>
+                          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                            <div
+                              className="h-full rounded-full bg-emerald-600"
+                              style={{ width: `${Math.min(100, p.progress_pct)}%` }}
+                            />
+                          </div>
+                        </td>
+                        {canViewFinancials() && (
+                          <td className="py-3 px-3 whitespace-nowrap font-bold">
+                            {p.budget_rial !== undefined ? formatRial(p.budget_rial) : "—"}
+                          </td>
+                        )}
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <StatusBadge status={p.status} />
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <Link
+                            href={`/projects/${p.id}`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white hover:bg-emerald-700"
+                          >
+                            مدیریت
+                            <ArrowLeft className="h-3 w-3" />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {projects.map((p) => (
             <div
@@ -373,6 +483,8 @@ export default function ProjectsPage() {
               </div>
             </div>
           ))}
+        </div>
+          )}
         </div>
       )}
 
