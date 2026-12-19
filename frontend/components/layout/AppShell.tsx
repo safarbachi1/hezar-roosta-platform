@@ -9,6 +9,7 @@ import {
   Briefcase,
   Building2,
   ChevronDown,
+  Coins,
   FileSpreadsheet,
   Globe,
   Headphones,
@@ -159,6 +160,12 @@ export function AppShell({
             href: "/projects",
             label: "پرونده‌ها و پروژه‌ها",
             icon: Briefcase,
+            visible: !hasRole("support_agent") || roles.length > 1,
+          },
+          {
+            href: "/investments",
+            label: "فرصت‌های سرمایه‌گذاری",
+            icon: Coins,
             visible: !hasRole("support_agent") || roles.length > 1,
           },
           {

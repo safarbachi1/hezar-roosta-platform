@@ -925,3 +925,72 @@ export interface VillageElement {
   notes?: string | null;
   approved_at?: string | null;
 }
+
+
+export interface InvestmentOpportunity {
+  id: number;
+  code: string;
+  title: string;
+  sector: Sector;
+  summary: string;
+  description?: string | null;
+  required_capital: number;
+  min_investment: number;
+  raised_capital: number;
+  funding_progress_pct?: number;
+  expected_roi_pct?: number | null;
+  payback_months?: number | null;
+  risk_level: "low" | "medium" | "high";
+  ai_generated: boolean;
+  ai_confidence_score?: number | null;
+  ai_analysis_json?: {
+    strengths?: string[];
+    risks?: string[];
+    data_sources?: string[];
+    recommendation?: string;
+  } | null;
+  cover_image_url?: string | null;
+  status?: "draft" | "pending_review" | "published" | "funded" | "closed";
+  is_featured: boolean;
+  company_name?: string | null;
+  organization_id?: number | null;
+  organization?: { id: number; name: string; sector?: Sector } | null;
+  village_id: number;
+  village_name?: string | null;
+  province_id?: number | null;
+  province_name?: string | null;
+  county_name?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  village?: {
+    id: number;
+    name: string;
+    province_id?: number;
+    province?: { id: number; name: string };
+    composite_score?: number;
+  } | null;
+  inquiries_count?: number;
+  new_inquiries_count?: number;
+  published_at?: string | null;
+  is_demo?: boolean;
+}
+
+export interface InvestmentInquiry {
+  id: number;
+  opportunity_id: number;
+  opportunity?: { id: number; code: string; title: string; sector?: Sector; village?: { id: number; name: string } } | null;
+  tracking_code: string;
+  full_name: string;
+  phone: string;
+  email?: string | null;
+  company_or_org?: string | null;
+  estimated_budget: number;
+  inquiry_type: "register_interest" | "question" | "meeting_request";
+  question_text?: string | null;
+  status: "new" | "contacted" | "negotiating" | "approved" | "closed";
+  admin_response?: string | null;
+  internal_notes?: string | null;
+  assignee?: { id: number; name: string } | null;
+  responded_at?: string | null;
+  created_at: string;
+}

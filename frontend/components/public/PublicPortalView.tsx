@@ -66,6 +66,7 @@ import {
 import type { MapStyleMode } from "@/components/gis/IranMap";
 import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
 import { CinematicIntro } from "@/components/public/CinematicIntro";
+import { InvestmentOpportunitiesSection } from "@/components/public/InvestmentOpportunitiesSection";
 import { ProjectLifecycleFlow } from "@/components/projects/ProjectLifecycleFlow";
 import { ProjectCoverArt, ProjectMediaGallery } from "@/components/public/ProjectMediaGallery";
 import { AlertBox, DemoBanner, SectorBadge, StatusBadge } from "@/components/ui/Badge";
@@ -1434,6 +1435,14 @@ export function PublicPortalView() {
             ))}
           </div>
         </section>
+
+        {/* AI-Powered Investment Opportunities Section */}
+        <InvestmentOpportunitiesSection
+          onShowOnMap={(lat, lng) => {
+            setFlyToCoords({ lat, lng, zoom: 11 });
+            mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
 
         {/* Citizen Voice: Public AI + Feedback + Tracking */}
         <section id="citizen-voice" className="grid scroll-mt-24 gap-6 lg:grid-cols-12">

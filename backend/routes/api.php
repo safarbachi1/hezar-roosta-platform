@@ -6,6 +6,7 @@ use App\Modules\GIS\Controllers\GisController;
 use App\Modules\IAM\Controllers\AuthController;
 use App\Modules\IAM\Controllers\IamController;
 use App\Modules\IAM\Controllers\SystemSettingsController;
+use App\Modules\Investments\Controllers\InvestmentOpportunityController;
 use App\Modules\Projects\Controllers\DiscrepancyController;
 use App\Modules\Projects\Controllers\FileUploadController;
 use App\Modules\Projects\Controllers\MilestoneController;
@@ -61,6 +62,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/projects/{id}', [PublicPortalController::class, 'showProject'])->whereNumber('id');
         Route::post('/feedback', [PublicPortalController::class, 'submitFeedback'])->middleware('throttle:public-feedback');
         Route::get('/feedback/{tracking_code}', [PublicPortalController::class, 'trackFeedback']);
+        Route::get('/investments', [InvestmentOpportunityController::class, 'publicIndex']);
+        Route::get('/investments/track/{tracking_code}', [InvestmentOpportunityController::class, 'trackPublicInquiry']);
+        Route::get('/investments/{id}', [InvestmentOpportunityController::class, 'publicShow'])->whereNumber('id');
+        Route::post('/investments/{id}/inquiries', [InvestmentOpportunityController::class, 'submitPublicInquiry'])->whereNumber('id')->middleware('throttle:public-feedback');
         Route::post('/ai-ask', [PublicPortalController::class, 'aiAsk'])->middleware('throttle:ai-gateway');
     });
 
@@ -141,6 +146,18 @@ Route::prefix('v1')->group(function () {
 
         Route::post('/projects/{id}/discrepancies', [DiscrepancyController::class, 'store'])->whereNumber('id');
         Route::patch('/discrepancies/{id}', [DiscrepancyController::class, 'update'])->whereNumber('id');
+
+        // Investment Opportunities & Investor Inquiries
+        Route::get('/investments/inquiries/export', [InvestmentOpportunityController::class, 'exportInquiriesCsv']);
+        Route::get('/investments/inquiries', [InvestmentOpportunityController::class, 'inquiriesIndex']);
+        Route::post('/investments/ai-generate', [InvestmentOpportunityController::class, 'aiGenerate'])->middleware('throttle:ai-gateway');
+        Route::get('/investments', [InvestmentOpportunityController::class, 'index']);
+        Route::post('/investments', [InvestmentOpportunityController::class, 'store']);
+        Route::put('/investments/{id}', [InvestmentOpportunityController::class, 'update'])->whereNumber('id');
+        Route::patch('/investments/{id}/status', [InvestmentOpportunityController::class, 'updateStatus'])->whereNumber('id');
+        Route::delete('/investments/{id}', [InvestmentOpportunityController::class, 'destroy'])->whereNumber('id');
+        Route::get('/investments/{id}/inquiries', [InvestmentOpportunityController::class, 'inquiriesIndex'])->whereNumber('id');
+        Route::patch('/investment-inquiries/{inquiryId}', [InvestmentOpportunityController::class, 'updateInquiry'])->whereNumber('inquiryId');
 
         // Private File Upload & Retrieval
         Route::post('/files/upload', [FileUploadController::class, 'upload']);

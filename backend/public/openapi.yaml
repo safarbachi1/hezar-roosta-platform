@@ -536,3 +536,50 @@ paths:
       responses:
         '200':
           description: Updated element
+  /public/investments:
+    get:
+      summary: List published rural investment opportunities (allowlist DTO)
+      responses:
+        '200':
+          description: Published opportunities
+  /public/investments/{id}/inquiries:
+    post:
+      summary: Submit public investor registration or question
+      responses:
+        '201':
+          description: Created inquiry with tracking code
+  /investments:
+    get:
+      summary: List investment opportunities for admin/company panel
+      responses:
+        '200':
+          description: Opportunities list and summary
+    post:
+      summary: Create an investment opportunity draft
+      responses:
+        '201':
+          description: Created opportunity
+  /investments/ai-generate:
+    post:
+      summary: Generate an AI investment opportunity draft (pending_review) from village dossier
+      responses:
+        '201':
+          description: Generated draft opportunity
+  /investments/{id}/status:
+    patch:
+      summary: Approve, publish, fund, or close an investment opportunity
+      responses:
+        '200':
+          description: Updated opportunity
+  /investments/inquiries:
+    get:
+      summary: List investor registrations and questions
+      responses:
+        '200':
+          description: Inquiries list
+  /investment-inquiries/{inquiryId}:
+    patch:
+      summary: Update inquiry status and admin response
+      responses:
+        '200':
+          description: Updated inquiry
