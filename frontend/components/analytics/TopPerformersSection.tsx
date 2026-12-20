@@ -134,9 +134,9 @@ export function TopPerformersSection({
   }, [data, category, metric]);
 
   const displayItems = useMemo(() => {
-    if (variant === "compact") return sortedItems.slice(0, 5);
-    return sortedItems.slice(0, 8);
-  }, [sortedItems, variant]);
+    // Keep all items available inside a fixed-height scrollable container
+    return sortedItems;
+  }, [sortedItems]);
 
   const maxMetricVal = useMemo(() => {
     if (metric === "avg_progress_pct" || metric === "effectiveness_score") return 100;
@@ -370,7 +370,18 @@ export function TopPerformersSection({
               داده‌ای برای این دسته ثبت نشده است.
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
+              {displayItems.length > (isCompact ? 5 : 8) && (
+                <div className={`flex items-center justify-between text-[10px] font-bold ${isCompact ? "text-slate-300" : "text-[var(--text-secondary)]"}`}>
+                  <span>نمایش {formatFaNumber(isCompact ? 5 : 8)} مورد از {formatFaNumber(displayItems.length)} مورد</span>
+                  <span>برای دیدن بقیه اسکرول کنید ↓</span>
+                </div>
+              )}
+              <div
+                className={`space-y-2.5 overflow-y-auto pl-1.5 ${
+                  isCompact ? "max-h-[340px]" : "max-h-[520px]"
+                }`}
+              >
               {displayItems.map((item, idx) => {
                 const rawVal = Number(item[metric] || 0);
                 const pct = maxMetricVal > 0 ? Math.min(100, Math.round((rawVal / maxMetricVal) * 100)) : 0;
@@ -432,6 +443,7 @@ export function TopPerformersSection({
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </div>
