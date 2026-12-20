@@ -65,11 +65,23 @@ const PUBLIC_SNAPSHOT_MAP: Record<string, string> = {
   "/public/top-performers": "/demo-snapshot/top-performers.json",
   // Read-only snapshot fallbacks for Demo Preview mode on Vercel
   "/analytics/top-performers": "/demo-snapshot/top-performers.json",
+  "/analytics/effectiveness-summary": "/demo-snapshot/effectiveness-summary.json",
+  "/reports/dashboard": "/demo-snapshot/dashboard.json",
   "/gis/layers": "/demo-snapshot/map.json",
   "/gis/heatmaps": "/demo-snapshot/heatmaps.json",
+  "/gis/analytics/density": "/demo-snapshot/gis-density.json",
+  "/kamarbasteh/hierarchy": "/demo-snapshot/kamarbasteh-hierarchy.json",
+  "/villages/workflow/summary": "/demo-snapshot/workflow-summary.json",
   "/villages": "/demo-snapshot/villages.json",
   "/projects": "/demo-snapshot/projects.json",
   "/investments": "/demo-snapshot/investments.json",
+  "/iam/organizations": "/demo-snapshot/organizations.json",
+  "/iam/provinces": "/demo-snapshot/provinces.json",
+  "/iam/roles": "/demo-snapshot/roles.json",
+  "/messages": "/demo-snapshot/empty-list.json",
+  "/notifications": "/demo-snapshot/empty-list.json",
+  "/tickets": "/demo-snapshot/empty-list.json",
+  "/documents": "/demo-snapshot/empty-list.json",
 };
 
 async function tryPublicSnapshotFallback<T>(path: string): Promise<{ data: T; meta?: ApiMeta } | null> {
