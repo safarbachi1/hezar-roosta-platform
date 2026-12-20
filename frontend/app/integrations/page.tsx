@@ -57,6 +57,7 @@ export default function IntegrationsPage() {
   const [openKey, setOpenKey] = useState("");
   const [testPhone, setTestPhone] = useState("09120000000");
   const [introEnabled, setIntroEnabled] = useState(true);
+  const [adminSplashMode, setAdminSplashMode] = useState<"every_visit" | "once_per_session" | "disabled">("every_visit");
   const [savingIntro, setSavingIntro] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -74,12 +75,13 @@ export default function IntegrationsPage() {
     try {
       const [res, portalRes] = await Promise.all([
         apiFetch<IntegrationsConfig>("/iam/settings/integrations"),
-        apiFetch<{ intro_enabled: boolean }>("/public/portal-config").catch(() => ({
-          data: { intro_enabled: true },
+        apiFetch<{ intro_enabled: boolean; admin_splash_mode?: "every_visit" | "once_per_session" | "disabled" }>("/public/portal-config").catch(() => ({
+          data: { intro_enabled: true, admin_splash_mode: "every_visit" as const },
         })),
       ]);
       setConfig(res.data);
       setIntroEnabled(Boolean(portalRes.data?.intro_enabled ?? true));
+      setAdminSplashMode(portalRes.data?.admin_splash_mode || "every_visit");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "خطا در بارگذاری تنظیمات یکپارچه‌سازی.");
     } finally {
@@ -637,6 +639,61 @@ export default function IntegrationsPage() {
               <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
                 {introEnabled ? "فعال" : "غیرفعال"}
               </span>
+            </div>
+
+            <div className="mt-5 border-t border-[var(--border-color)] pt-4 text-xs">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-extrabold text-[var(--text-primary)]">
+                    نحوه نمایش موشن‌گرافیک معرفی سامانه در پنل مدیریت (اسپلش‌اسکرین)
+                  </div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    تعیین کنید معرفی ۹ پرده‌ای چرخه کار سامانه در هر بار ورود به داشبورد نمایش داده شود یا فقط یک‌بار در نشست.
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {[
+                  { id: "every_visit" as const, label: "هر بار ورود به داشبورد", desc: "نمایش در هر بار باز کردن داشبورد (پیش‌فرض)" },
+                  { id: "once_per_session" as const, label: "فقط یک‌بار در هر نشست", desc: "تا بسته شدن تب مرورگر فقط یک‌بار نمایش داده شود" },
+                  { id: "disabled" as const, label: "غیرفعال (فقط پخش دستی)", desc: "صرفاً از دکمه «معرفی سامانه» در نوار بالا پخش شود" },
+                ].map((opt) => {
+                  const active = adminSplashMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={!canEdit || savingIntro}
+                      onClick={async () => {
+                        setAdminSplashMode(opt.id);
+                        setSavingIntro(true);
+                        setError(null);
+                        try {
+                          await apiFetch("/iam/settings/portal-config", {
+                            method: "PUT",
+                            body: { admin_splash_mode: opt.id },
+                          });
+                          setFeedback(`حالت نمایش اسپلش‌اسکرین پنل مدیریت روی «${opt.label}» ذخیره شد.`);
+                        } catch (err) {
+                          setError(err instanceof ApiError ? err.message : "خطا در ذخیره حالت نمایش اسپلش‌اسکرین.");
+                        } finally {
+                          setSavingIntro(false);
+                        }
+                      }}
+                      className={`rounded-xl border p-3 text-right transition ${
+                        active
+                          ? "border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30"
+                          : "border-[var(--border-color)] bg-[var(--bg-canvas)] hover:border-emerald-300"
+                      }`}
+                    >
+                      <div className={`font-extrabold ${active ? "text-emerald-800 dark:text-emerald-300" : "text-[var(--text-primary)]"}`}>
+                        {opt.label}
+                      </div>
+                      <div className="mt-1 text-[10px] text-[var(--text-secondary)]">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </Card>
         </div>

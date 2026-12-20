@@ -118,15 +118,38 @@ export function AppShell({
   }, [pathname]);
 
   useEffect(() => {
-    if (!loading && user && typeof window !== "undefined") {
-      const seen = window.sessionStorage.getItem("hr_admin_splash_seen");
-      if (!seen) {
-        window.sessionStorage.setItem("hr_admin_splash_seen", "1");
-        const t = window.setTimeout(() => setSplashOpen(true), 200);
-        return () => window.clearTimeout(t);
-      }
-    }
-  }, [loading, user]);
+    if (loading || !user || typeof window === "undefined") return;
+    let cancelled = false;
+    apiFetch<{ intro_enabled?: boolean; admin_splash_mode?: "every_visit" | "once_per_session" | "disabled" }>(
+      "/public/portal-config"
+    )
+      .then((res) => {
+        if (cancelled) return;
+        const mode = res.data?.admin_splash_mode || "every_visit";
+        if (mode === "disabled") return;
+        if (mode === "every_visit") {
+          if (pathname === "/dashboard") {
+            setSplashOpen(true);
+          }
+          return;
+        }
+        // once_per_session
+        const seen = window.sessionStorage.getItem("hr_admin_splash_seen");
+        if (!seen) {
+          window.sessionStorage.setItem("hr_admin_splash_seen", "1");
+          setSplashOpen(true);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        if (pathname === "/dashboard") {
+          setSplashOpen(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, user, pathname]);
 
   useEffect(() => {
     if (!loading && !user) {

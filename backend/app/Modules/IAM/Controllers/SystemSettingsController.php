@@ -318,10 +318,13 @@ class SystemSettingsController extends Controller
     public function portalConfig(): JsonResponse
     {
         $setting = SystemSetting::where('key', 'portal.intro')->first();
-        $val = $setting?->value_json ?? ['intro_enabled' => true];
+        $val = $setting?->value_json ?? [];
 
         return ApiResponse::success([
             'intro_enabled' => (bool) ($val['intro_enabled'] ?? true),
+            'admin_splash_mode' => in_array($val['admin_splash_mode'] ?? 'every_visit', ['every_visit', 'once_per_session', 'disabled'], true)
+                ? ($val['admin_splash_mode'] ?? 'every_visit')
+                : 'every_visit',
         ]);
     }
 
@@ -333,24 +336,27 @@ class SystemSettingsController extends Controller
         }
 
         $validated = $request->validate([
-            'intro_enabled' => ['required', 'boolean'],
+            'intro_enabled' => ['sometimes', 'boolean'],
+            'admin_splash_mode' => ['sometimes', 'in:every_visit,once_per_session,disabled'],
         ]);
 
-        SystemSetting::updateOrCreate(
-            ['key' => 'portal.intro'],
-            [
-                'group' => 'portal',
-                'value_json' => ['intro_enabled' => (bool) $validated['intro_enabled']],
-                'updated_by' => $request->user()->id,
-            ]
-        );
+        $existing = SystemSetting::firstOrNew(['key' => 'portal.intro']);
+        $currentVal = $existing->value_json ?? [];
+        $nextVal = [
+            'intro_enabled' => array_key_exists('intro_enabled', $validated)
+                ? (bool) $validated['intro_enabled']
+                : (bool) ($currentVal['intro_enabled'] ?? true),
+            'admin_splash_mode' => $validated['admin_splash_mode']
+                ?? ($currentVal['admin_splash_mode'] ?? 'every_visit'),
+        ];
 
-        AuditLogger::log('settings.portal_config_updated', $request->user()->id, 'system_setting', null, [
-            'intro_enabled' => (bool) $validated['intro_enabled'],
-        ], $request, 200);
+        $existing->group = 'portal';
+        $existing->value_json = $nextVal;
+        $existing->updated_by = $request->user()->id;
+        $existing->save();
 
-        return ApiResponse::success([
-            'intro_enabled' => (bool) $validated['intro_enabled'],
-        ]);
+        AuditLogger::log('settings.portal_config_updated', $request->user()->id, 'system_setting', null, $nextVal, $request, 200);
+
+        return ApiResponse::success($nextVal);
     }
 }
