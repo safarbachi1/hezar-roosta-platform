@@ -796,11 +796,19 @@ export function PublicPortalView() {
         </div>
       </header>
 
-      {/* Slide-out Public Profile & Navigation Drawer */}
-      {drawerOpen && (
-        <div className="fixed inset-0 z-[1200] flex">
-          <div className="flex h-full w-80 max-w-[85vw] flex-col bg-[var(--bg-surface)] shadow-2xl">
-            <div className="bg-[#0d2b26] p-5 text-white">
+      {/* Slide-out Public Profile & Navigation Drawer (Smooth Animated Open & Close) */}
+      <div
+        className={`fixed inset-0 z-[1200] flex transition-opacity duration-300 ${
+          drawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        aria-hidden={!drawerOpen}
+      >
+        <div
+          className={`flex h-full w-80 max-w-[85vw] flex-col bg-[var(--bg-surface)] shadow-2xl transition-transform duration-300 ease-out ${
+            drawerOpen ? "translate-x-0" : "translate-x-full"
+          }`}
+        >
+          <div className="bg-[#0d2b26] p-5 text-white">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-amber-400 bg-white/10 text-amber-300">
@@ -933,9 +941,13 @@ export function PublicPortalView() {
               </button>
             </nav>
           </div>
-          <div className="flex-1 bg-slate-950/50 backdrop-blur-[1px]" onClick={() => setDrawerOpen(false)} />
+          <div
+            className={`flex-1 bg-slate-950/50 backdrop-blur-[2px] transition-opacity duration-300 ${
+              drawerOpen ? "opacity-100" : "opacity-0"
+            }`}
+            onClick={() => setDrawerOpen(false)}
+          />
         </div>
-      )}
 
       {/* Photorealistic Editorial Hero Banner */}
       <section id="top" className="relative overflow-hidden bg-emerald-900 pb-12 pt-10 text-white sm:pb-16 sm:pt-14">
@@ -1764,24 +1776,36 @@ export function PublicPortalView() {
         )}
       </Modal>
 
-      {/* Floating Right-Side Project Filters */}
+      {/* Floating Right-Side Enhanced Project Quick Filters */}
       <div className="fixed top-1/2 right-0 z-30 -translate-y-1/2">
         {!filterDrawerOpen ? (
           <button
             type="button"
             onClick={() => setFilterDrawerOpen(true)}
-            className="flex items-center gap-1.5 rounded-l-2xl border border-r-0 border-emerald-500/40 bg-emerald-700 px-3 py-3 text-xs font-extrabold text-white shadow-xl transition hover:bg-emerald-800"
+            className="flex flex-col items-center gap-2 rounded-l-2xl border border-r-0 border-emerald-500/40 bg-emerald-700 px-2.5 py-3.5 text-xs font-extrabold text-white shadow-xl transition-all duration-200 hover:-translate-x-0.5 hover:bg-emerald-800"
           >
             <Filter className="h-4 w-4 text-amber-300" />
+            {(statusPill || sectorFilter || selectedProvId || searchQuery.trim()) && (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-black text-slate-950">
+                {formatFaNumber(
+                  [statusPill, sectorFilter, selectedProvId, searchQuery.trim()].filter(Boolean).length
+                )}
+              </span>
+            )}
             <span className="[writing-mode:vertical-rl]">فیلتر طرح‌ها</span>
           </button>
         ) : (
-          <div className="w-64 space-y-3 rounded-l-2xl border border-r-0 border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-4 text-xs shadow-2xl backdrop-blur-md">
+          <div className="w-72 max-w-[90vw] space-y-3 rounded-l-2xl border border-r-0 border-[var(--border-color)] bg-[var(--bg-surface)]/95 p-4 text-xs shadow-2xl backdrop-blur-md transition-all duration-300 ease-out animate-fade-up">
             <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-              <span className="flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
-                <Filter className="h-4 w-4" />
-                فیلتر سریع طرح‌ها
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <Filter className="h-4 w-4" />
+                  فیلتر سریع طرح‌ها
+                </span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                  {formatFaNumber(filteredProjects.length)} طرح
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setFilterDrawerOpen(false)}
@@ -1790,6 +1814,36 @@ export function PublicPortalView() {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {/* Quick Search */}
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="جستجو نام طرح، روستا یا استان..."
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] py-1.5 pr-8 pl-2.5 text-[11px] outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            {/* Province Filter */}
+            <div className="space-y-1">
+              <div className="text-[11px] font-bold text-[var(--text-secondary)]">استان</div>
+              <select
+                value={selectedProvId}
+                onChange={(e) => setSelectedProvId(e.target.value)}
+                className="w-full rounded-xl border border-[var(--border-color)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-[11px] outline-none focus:border-emerald-500"
+              >
+                <option value="">همه استان‌های ایران</option>
+                {officialProvinces.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <div className="text-[11px] font-bold text-[var(--text-secondary)]">وضعیت اجرا</div>
               <div className="flex flex-wrap gap-1.5">
@@ -1802,10 +1856,10 @@ export function PublicPortalView() {
                     key={s.label}
                     type="button"
                     onClick={() => setStatusPill(s.val)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                       statusPill === s.val
-                        ? "bg-emerald-600 text-white"
-                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {s.label}
@@ -1827,10 +1881,10 @@ export function PublicPortalView() {
                     key={sec.label}
                     type="button"
                     onClick={() => setSectorFilter(sec.val)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                       sectorFilter === sec.val
-                        ? "bg-amber-400 text-slate-950"
-                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                        ? "bg-amber-400 text-slate-950 shadow-xs"
+                        : "bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >
                     {sec.label}
@@ -1838,21 +1892,32 @@ export function PublicPortalView() {
                 ))}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSectorFilter("");
-                setStatusPill("");
-                setSelectedProvId("");
-                setSelectedCountyName("");
-                setSelectedDistrictId("");
-                setSelectedGeoVillageId("");
-                setSearchQuery("");
-              }}
-              className="w-full rounded-xl border border-[var(--border-color)] py-1.5 text-[11px] font-bold text-rose-600 hover:bg-rose-50"
-            >
-              بازنشانی تمام فیلترها
-            </button>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <a
+                href="#public-map"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="flex items-center justify-center gap-1 rounded-xl bg-sky-600 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-sky-700"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                روی نقشه
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setSectorFilter("");
+                  setStatusPill("");
+                  setSelectedProvId("");
+                  setSelectedCountyName("");
+                  setSelectedDistrictId("");
+                  setSelectedGeoVillageId("");
+                  setSearchQuery("");
+                }}
+                className="rounded-xl border border-[var(--border-color)] py-1.5 text-[11px] font-bold text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              >
+                بازنشانی
+              </button>
+            </div>
           </div>
         )}
       </div>
