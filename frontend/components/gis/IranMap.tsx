@@ -569,14 +569,15 @@ export default function IranMap({
       ref={wrapperRef}
       className={
         isFullscreen
-          ? "fixed inset-0 z-[9999] h-screen w-screen bg-slate-100 dark:bg-slate-900"
+          ? "fixed inset-0 z-[9999] overflow-hidden bg-slate-100 dark:bg-slate-900"
           : "relative isolate z-0 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-slate-100 shadow-inner dark:bg-slate-900"
       }
+      style={isFullscreen ? { top: 0, right: 0, bottom: 0, left: 0, width: "100%", height: "100%" } : undefined}
     >
       <div
         ref={containerRef}
         className={isFullscreen ? "h-full w-full" : `w-full ${heightClass}`}
-        style={isFullscreen ? { width: "100vw", height: "100vh" } : undefined}
+        style={isFullscreen ? { width: "100%", height: "100%" } : undefined}
       />
 
       {/* Top-Right Map Style & Thermal Heatmap Switcher */}
