@@ -42,6 +42,7 @@ import {
   NotificationItem,
 } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
+import { TopPerformersSection } from "@/components/analytics/TopPerformersSection";
 import { AlertBox } from "@/components/ui/Badge";
 import { Card, StatCard } from "@/components/ui/Card";
 import { DonutChart, HorizontalBarChart } from "@/components/ui/Charts";
@@ -526,6 +527,9 @@ export default function DashboardPage() {
           </div>
         </Card>
       )}
+
+      {/* Top Performers Comparative Analytics */}
+      <TopPerformersSection variant="dashboard" endpoint="/analytics/top-performers" />
 
       {/* Charts Grid */}
       <div className="grid gap-6 lg:grid-cols-2">

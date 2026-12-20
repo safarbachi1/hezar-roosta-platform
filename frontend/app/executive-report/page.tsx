@@ -21,6 +21,7 @@ import { useAuth } from "@/lib/auth-context";
 import { formatFaNumber, SECTOR_LABELS } from "@/lib/persian";
 import { DashboardData, GeoFeatureCollection, GisDensityRow, Project } from "@/lib/types";
 import { AppShell } from "@/components/layout/AppShell";
+import { TopPerformersSection } from "@/components/analytics/TopPerformersSection";
 import { SectorBadge } from "@/components/ui/Badge";
 
 const IranMap = dynamic(() => import("@/components/gis/IranMap"), {
@@ -427,7 +428,7 @@ export default function ExecutiveReportPage() {
             </div>
           )}
 
-          {/* SLIDE 3: Macro KPIs */}
+          {/* SLIDE 3: Macro KPIs + Top Performers Summary */}
           {slide === 3 && (
             <div className="relative z-10 space-y-6 py-4 animate-fade-up">
               <div className="text-center">
@@ -450,6 +451,8 @@ export default function ExecutiveReportPage() {
                   );
                 })}
               </div>
+
+              <TopPerformersSection variant="compact" endpoint="/analytics/top-performers" />
             </div>
           )}
         </div>

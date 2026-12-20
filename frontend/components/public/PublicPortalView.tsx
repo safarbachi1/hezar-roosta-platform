@@ -37,6 +37,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { TopPerformersSection } from "@/components/analytics/TopPerformersSection";
 import { useAuth } from "@/lib/auth-context";
 import { fetchVillagesForDistrict, getProvinceCoords } from "@/lib/geo";
 import {
@@ -1597,6 +1598,9 @@ export function PublicPortalView() {
             </Card>
           </div>
         </section>
+
+        {/* Top Performers Public Section (Above Footer) */}
+        <TopPerformersSection variant="public" endpoint="/public/top-performers" />
       </main>
 
       {/* Rich Project Detail + Media Gallery + Animated Lifecycle Flow Modal */}

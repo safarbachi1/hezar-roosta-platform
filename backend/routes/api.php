@@ -15,6 +15,7 @@ use App\Modules\Projects\Controllers\ReportController;
 use App\Modules\PublicPortal\Controllers\PublicPortalController;
 use App\Modules\Reporting\Controllers\DocumentController;
 use App\Modules\Reporting\Controllers\ReportingController;
+use App\Modules\Reporting\Controllers\TopPerformersController;
 use App\Modules\Support\Controllers\InternalMessageController;
 use App\Modules\Support\Controllers\NotificationController;
 use App\Modules\Support\Controllers\TicketController;
@@ -52,6 +53,7 @@ Route::prefix('v1')->group(function () {
     // Public People's Portal (Strict Allowlist DTOs)
     Route::prefix('public')->group(function () {
         Route::get('/overview', [PublicPortalController::class, 'overview']);
+        Route::get('/top-performers', [TopPerformersController::class, 'publicIndex']);
         Route::get('/portal-config', [SystemSettingsController::class, 'portalConfig']);
         Route::get('/registration-config', [SystemSettingsController::class, 'registrationConfig']);
         Route::get('/map', [PublicPortalController::class, 'map']);
@@ -209,6 +211,7 @@ Route::prefix('v1')->group(function () {
         });
 
         // Reports & Exports & Documents
+        Route::get('/analytics/top-performers', [TopPerformersController::class, 'index']);
         Route::get('/reports/dashboard', [ReportingController::class, 'dashboard']);
         Route::get('/reports/export', [ReportingController::class, 'export']);
         Route::get('/documents', [DocumentController::class, 'index']);
