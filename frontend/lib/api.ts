@@ -52,6 +52,46 @@ export interface ApiRequestOptions {
   headers?: Record<string, string>;
 }
 
+const PUBLIC_SNAPSHOT_MAP: Record<string, string> = {
+  "/public/overview": "/demo-snapshot/overview.json",
+  "/public/portal-config": "/demo-snapshot/portal-config.json",
+  "/public/registration-config": "/demo-snapshot/registration-config.json",
+  "/public/map": "/demo-snapshot/map.json",
+  "/public/heatmaps": "/demo-snapshot/heatmaps.json",
+  "/public/geo-hierarchy": "/demo-snapshot/geo-hierarchy.json",
+  "/public/villages": "/demo-snapshot/villages.json",
+  "/public/projects": "/demo-snapshot/projects.json",
+  "/public/investments": "/demo-snapshot/investments.json",
+  "/public/top-performers": "/demo-snapshot/top-performers.json",
+};
+
+async function tryPublicSnapshotFallback<T>(path: string): Promise<{ data: T; meta?: ApiMeta } | null> {
+  if (typeof window === "undefined") return null;
+  const cleanPath = path.split("?")[0].replace(/\/$/, "");
+  const directFile = PUBLIC_SNAPSHOT_MAP[cleanPath];
+  if (directFile) {
+    const res = await fetch(directFile, { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = (await res.json()) as ApiSuccess<T>;
+    return { data: json.data, meta: json.meta };
+  }
+
+  // Handle single-item public lookups (/public/villages/{id}, /public/projects/{id}, /public/investments/{id})
+  const detailMatch = cleanPath.match(/^\/public\/(villages|projects|investments)\/(\d+)$/);
+  if (detailMatch) {
+    const [, kind, idStr] = detailMatch;
+    const res = await fetch(`/demo-snapshot/${kind}.json`, { cache: "no-store" });
+    if (!res.ok) return null;
+    const json = (await res.json()) as ApiSuccess<Array<{ id: number }>>;
+    const found = Array.isArray(json.data) ? json.data.find((x) => String(x.id) === idStr) : undefined;
+    if (found) {
+      return { data: found as unknown as T, meta: json.meta };
+    }
+  }
+
+  return null;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiRequestOptions = {}
@@ -61,6 +101,17 @@ export async function apiFetch<T>(
   const url = path.startsWith("http")
     ? path
     : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+
+  // In hosted environments without NEXT_PUBLIC_API_URL configured, serve exported public demo snapshot immediately
+  // to avoid failed localhost requests in visitor browsers.
+  const isLocalhostHost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const isDefaultLocalApi = !process.env.NEXT_PUBLIC_API_URL;
+  if (method === "GET" && !isLocalhostHost && isDefaultLocalApi && path.startsWith("/public/")) {
+    const snap = await tryPublicSnapshotFallback<T>(path);
+    if (snap) return snap;
+  }
 
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -92,6 +143,10 @@ export async function apiFetch<T>(
       cache: "no-store",
     });
   } catch {
+    if (method === "GET" && path.startsWith("/public/")) {
+      const snap = await tryPublicSnapshotFallback<T>(path);
+      if (snap) return snap;
+    }
     throw new ApiError(
       "NETWORK_ERROR",
       "ارتباط با سرور برقرار نشد. لطفاً از فعال بودن سرویس Backend اطمینان حاصل کنید.",
