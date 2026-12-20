@@ -513,45 +513,37 @@ export default function IranMap({
     window.addEventListener("keydown", onKeyDown);
 
     const map = mapRef.current;
-    const cfg = TILE_LAYERS[activeStyle] || TILE_LAYERS.osm;
     const refreshMap = () => {
       if (!map || !containerRef.current?.isConnected) return;
       try {
         map.invalidateSize({ animate: false, pan: false });
-        if (tileLayerRef.current) {
-          map.removeLayer(tileLayerRef.current);
-        }
-        const fresh = L.tileLayer(cfg.url, {
-          attribution: cfg.attribution,
-          maxZoom: 18,
-          keepBuffer: 6,
-          updateWhenIdle: false,
-          updateWhenZooming: true,
-        }).addTo(map);
-        fresh.bringToBack();
-        tileLayerRef.current = fresh;
-        map.fitBounds(IRAN_BOUNDS, { padding: [24, 24], animate: false });
+        tileLayerRef.current?.redraw();
       } catch {
         // ignore
       }
     };
 
-    const t1 = window.setTimeout(refreshMap, 80);
+    const t1 = window.setTimeout(refreshMap, 60);
     const t2 = window.setTimeout(() => {
       try {
-        map?.invalidateSize({ animate: false, pan: false });
+        if (!map || !containerRef.current?.isConnected) return;
+        map.invalidateSize({ animate: false, pan: false });
+        map.fitBounds(IRAN_BOUNDS, { padding: [24, 24], animate: false });
+        tileLayerRef.current?.redraw();
       } catch {
         // ignore
       }
-    }, 320);
+    }, 220);
+    const t3 = window.setTimeout(refreshMap, 550);
 
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.clearTimeout(t3);
     };
-  }, [isFullscreen, activeStyle]);
+  }, [isFullscreen]);
 
   function toggleFullscreen() {
     setIsFullscreen((v) => !v);
