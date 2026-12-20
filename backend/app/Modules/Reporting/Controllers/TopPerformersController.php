@@ -45,7 +45,8 @@ class TopPerformersController extends Controller
         ]);
 
         if ($isPublic) {
-            $projectsQuery->where('is_public', true);
+            $projectsQuery->where('classification', '!=', 'confidential');
+            $villagesQuery->where('classification', '!=', 'confidential');
         } elseif ($scope && ! $scope->isHoldingWide()) {
             $scope->applyVillageScope($villagesQuery);
             $scope->applyProjectScope($projectsQuery);
@@ -93,7 +94,7 @@ class TopPerformersController extends Controller
 
         // 1. Companies
         $companyOrgs = Organization::query()
-            ->where('type', 'company')
+            ->where('type', 'subsidiary')
             ->get(['id', 'name', 'sector']);
 
         $companiesMap = [];
