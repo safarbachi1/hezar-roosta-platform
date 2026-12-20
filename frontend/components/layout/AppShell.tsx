@@ -21,6 +21,7 @@ import {
   MapPin,
   Menu,
   Moon,
+  PlayCircle,
   Presentation,
   Printer,
   Settings2,
@@ -34,6 +35,7 @@ import { apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { ROLE_LABELS, formatFaNumber } from "@/lib/persian";
 import { AiDrawer } from "@/components/ai/AiDrawer";
+import { SystemWorkflowSplash } from "@/components/layout/SystemWorkflowSplash";
 import { DemoBanner } from "@/components/ui/Badge";
 
 interface NavItem {
@@ -67,6 +69,7 @@ export function AppShell({
   const { user, roles, assignments, loading, theme, toggleTheme, logout, hasRole } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [splashOpen, setSplashOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeQueryTab, setActiveQueryTab] = useState<string>("");
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -113,6 +116,17 @@ export function AppShell({
       window.removeEventListener("hr-tab-change", handleTabChange);
     };
   }, [pathname]);
+
+  useEffect(() => {
+    if (!loading && user && typeof window !== "undefined") {
+      const seen = window.sessionStorage.getItem("hr_admin_splash_seen");
+      if (!seen) {
+        window.sessionStorage.setItem("hr_admin_splash_seen", "1");
+        const t = window.setTimeout(() => setSplashOpen(true), 200);
+        return () => window.clearTimeout(t);
+      }
+    }
+  }, [loading, user]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -530,6 +544,15 @@ export function AppShell({
               {actions}
               <button
                 type="button"
+                onClick={() => setSplashOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                title="پخش معرفی موشن‌گرافیک چرخه کار سامانه"
+              >
+                <PlayCircle className="h-4 w-4" />
+                <span className="hidden sm:inline">معرفی سامانه</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setAiOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
               >
@@ -575,6 +598,7 @@ export function AppShell({
       </div>
 
       <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
+      <SystemWorkflowSplash open={splashOpen} onClose={() => setSplashOpen(false)} />
     </div>
   );
 }
