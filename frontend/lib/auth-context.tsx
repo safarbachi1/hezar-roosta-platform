@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiFetch, getStoredToken, setStoredToken } from "./api";
+import { apiFetch, getStoredToken, isStaticDemoMode, setStoredToken } from "./api";
 import { AbacScope, LoginResult, MeResult, RoleAssignment, User } from "./types";
 
 interface AuthContextValue {
@@ -31,6 +31,7 @@ interface AuthContextValue {
   }) => Promise<LoginResult>;
   verifySmsOtp: (phone: string, code: string) => Promise<LoginResult>;
   isPublicOnly: () => boolean;
+  enterDemoPreview: () => void;
   logout: () => Promise<void>;
   hasRole: (target: string | string[]) => boolean;
   hasPermission: (perm: string) => boolean;
@@ -65,7 +66,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const applyDemoPreviewUser = useCallback(() => {
+    setToken("demo-preview");
+    setUser({
+      id: 0,
+      name: "بازدیدکننده پیش‌نمایش (Demo)",
+      email: "demo-preview@hezarroosta.ir",
+      username: "demo_preview",
+      is_active: true,
+      mfa_enabled: false,
+      is_demo: true,
+    } as User);
+    setRoles(["holding_admin"]);
+    setScopes({
+      is_holding_wide: true,
+      permissions: ["*"],
+      company_ids: [],
+      province_ids: [],
+      village_ids: [],
+      project_ids: [],
+    } as unknown as AbacScope);
+    setAssignments([]);
+    setLoading(false);
+  }, []);
+
+  const enterDemoPreview = useCallback(() => {
+    if (!isStaticDemoMode()) return;
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("hr_demo_preview", "1");
+    }
+    applyDemoPreviewUser();
+  }, [applyDemoPreviewUser]);
+
   const refreshMe = useCallback(async (): Promise<boolean> => {
+    if (
+      isStaticDemoMode() &&
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem("hr_demo_preview") === "1"
+    ) {
+      applyDemoPreviewUser();
+      return true;
+    }
+
     const stored = getStoredToken();
     if (!stored) {
       setUser(null);
@@ -209,6 +251,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore network errors on logout
     } finally {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("hr_demo_preview");
+      }
       setStoredToken(null);
       setToken(null);
       setUser(null);
@@ -263,6 +308,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         registerAccount,
         verifySmsOtp,
         isPublicOnly,
+        enterDemoPreview,
         logout,
         hasRole,
         hasPermission,

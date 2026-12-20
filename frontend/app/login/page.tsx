@@ -18,7 +18,7 @@ import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, isPublicOnly } = useAuth();
+  const { user, isPublicOnly, enterDemoPreview } = useAuth();
   const [showDemoDrawer, setShowDemoDrawer] = useState(true);
   const [prefill, setPrefill] = useState<{ identifier: string; password: string; nonce: number } | null>(null);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
@@ -125,11 +125,24 @@ export default function LoginPage() {
                 </div>
 
                 {demoOnly && (
-                  <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-6 text-amber-950">
-                    <div className="font-extrabold">نسخه پیش‌نمایش عمومی (Demo)</div>
-                    <p className="mt-0.5 text-[11px] text-amber-900/90">
-                      در این نسخه روی Vercel، سرور Backend متصل نیست؛ بنابراین ورود، MFA و ثبت‌نام موقتاً غیرفعال شده‌اند. برای مشاهده اطلاعات عمومی، به درگاه اصلی برگردید.
-                    </p>
+                  <div className="mb-4 space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50/90 p-4 text-xs leading-6 text-emerald-950">
+                    <div>
+                      <div className="font-extrabold">نسخه پیش‌نمایش عمومی (Demo Preview)</div>
+                      <p className="mt-0.5 text-[11px] text-emerald-900/90">
+                        سرور Backend روی این آدرس Vercel متصل نیست. برای مشاهده ظاهر، منوها و بخش‌های پنل مدیریت بدون نیاز به رمز و MFA از دکمه زیر استفاده کنید.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        enterDemoPreview();
+                        router.replace("/dashboard");
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-emerald-700"
+                    >
+                      <Sparkles className="h-4 w-4 text-amber-300" />
+                      ورود به نسخه پیش‌نمایش پنل (بدون نیاز به MFA)
+                    </button>
                   </div>
                 )}
 

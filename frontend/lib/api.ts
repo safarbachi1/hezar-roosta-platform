@@ -63,6 +63,13 @@ const PUBLIC_SNAPSHOT_MAP: Record<string, string> = {
   "/public/projects": "/demo-snapshot/projects.json",
   "/public/investments": "/demo-snapshot/investments.json",
   "/public/top-performers": "/demo-snapshot/top-performers.json",
+  // Read-only snapshot fallbacks for Demo Preview mode on Vercel
+  "/analytics/top-performers": "/demo-snapshot/top-performers.json",
+  "/gis/layers": "/demo-snapshot/map.json",
+  "/gis/heatmaps": "/demo-snapshot/heatmaps.json",
+  "/villages": "/demo-snapshot/villages.json",
+  "/projects": "/demo-snapshot/projects.json",
+  "/investments": "/demo-snapshot/investments.json",
 };
 
 async function tryPublicSnapshotFallback<T>(path: string): Promise<{ data: T; meta?: ApiMeta } | null> {
@@ -112,7 +119,7 @@ export async function apiFetch<T>(
   // In hosted environments without NEXT_PUBLIC_API_URL configured, serve exported public demo snapshot immediately
   // and cleanly disable backend-dependent actions to avoid network errors in visitor browsers.
   if (isStaticDemoMode()) {
-    if (method === "GET" && path.startsWith("/public/")) {
+    if (method === "GET") {
       const snap = await tryPublicSnapshotFallback<T>(path);
       if (snap) return snap;
     }
