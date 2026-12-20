@@ -11,6 +11,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
+import { isStaticDemoMode } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import { PublicAuthForm } from "@/components/auth/PublicAuthForm";
@@ -21,6 +22,11 @@ export default function LoginPage() {
   const [showDemoDrawer, setShowDemoDrawer] = useState(true);
   const [prefill, setPrefill] = useState<{ identifier: string; password: string; nonce: number } | null>(null);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
+  const [demoOnly, setDemoOnly] = useState(false);
+
+  useEffect(() => {
+    setDemoOnly(isStaticDemoMode());
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -118,12 +124,23 @@ export default function LoginPage() {
                   </div>
                 </div>
 
-                <PublicAuthForm
-                  prefill={prefill}
-                  onSuccess={(pubOnly) => {
-                    router.replace(pubOnly ? "/public?profile=1" : "/dashboard");
-                  }}
-                />
+                {demoOnly && (
+                  <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-6 text-amber-950">
+                    <div className="font-extrabold">نسخه پیش‌نمایش عمومی (Demo)</div>
+                    <p className="mt-0.5 text-[11px] text-amber-900/90">
+                      در این نسخه روی Vercel، سرور Backend متصل نیست؛ بنابراین ورود، MFA و ثبت‌نام موقتاً غیرفعال شده‌اند. برای مشاهده اطلاعات عمومی، به درگاه اصلی برگردید.
+                    </p>
+                  </div>
+                )}
+
+                <div className={demoOnly ? "pointer-events-none select-none opacity-55" : ""}>
+                  <PublicAuthForm
+                    prefill={prefill}
+                    onSuccess={(pubOnly) => {
+                      router.replace(pubOnly ? "/public?profile=1" : "/dashboard");
+                    }}
+                  />
+                </div>
               </div>
 
               {/* Compact Security Trust Strip */}

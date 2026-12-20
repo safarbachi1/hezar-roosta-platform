@@ -92,6 +92,13 @@ async function tryPublicSnapshotFallback<T>(path: string): Promise<{ data: T; me
   return null;
 }
 
+export function isStaticDemoMode(): boolean {
+  if (typeof window === "undefined") return false;
+  const isLocalhostHost =
+    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  return !isLocalhostHost && !process.env.NEXT_PUBLIC_API_URL;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: ApiRequestOptions = {}
@@ -103,14 +110,17 @@ export async function apiFetch<T>(
     : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
   // In hosted environments without NEXT_PUBLIC_API_URL configured, serve exported public demo snapshot immediately
-  // to avoid failed localhost requests in visitor browsers.
-  const isLocalhostHost =
-    typeof window !== "undefined" &&
-    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-  const isDefaultLocalApi = !process.env.NEXT_PUBLIC_API_URL;
-  if (method === "GET" && !isLocalhostHost && isDefaultLocalApi && path.startsWith("/public/")) {
-    const snap = await tryPublicSnapshotFallback<T>(path);
-    if (snap) return snap;
+  // and cleanly disable backend-dependent actions to avoid network errors in visitor browsers.
+  if (isStaticDemoMode()) {
+    if (method === "GET" && path.startsWith("/public/")) {
+      const snap = await tryPublicSnapshotFallback<T>(path);
+      if (snap) return snap;
+    }
+    throw new ApiError(
+      "DEMO_STATIC_MODE",
+      "این قابلیت نیازمند اتصال سرور Backend است و در نسخه پیش‌نمایش عمومی (Vercel) موقتاً غیرفعال شده است.",
+      503
+    );
   }
 
   const headers: Record<string, string> = {
